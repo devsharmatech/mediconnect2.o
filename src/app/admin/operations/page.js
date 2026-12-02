@@ -94,34 +94,36 @@ function DLQTab() {
       </div>
       {loading ? <Spinner /> : (
         <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 dark:bg-gray-700/50">
-              <tr>{["Event Type","Failure Reason","Attempts","Payment","Replayed","Action"].map(h=><th key={h} className="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider">{h}</th>)}</tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50 dark:divide-gray-700">
-              {data?.items?.length===0 ? (
-                <tr><td colSpan={6} className="py-12 text-center text-gray-400">No items</td></tr>
-              ) : data?.items?.map(item => (
-                <tr key={item.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
-                  <td className="px-4 py-3 font-mono text-xs text-[#0067A1] font-bold">{item.event_type}</td>
-                  <td className="px-4 py-3 text-gray-600 dark:text-gray-400 max-w-xs truncate text-xs">{item.failure_reason}</td>
-                  <td className="px-4 py-3"><span className="px-2 py-1 bg-orange-50 text-orange-700 rounded-md text-xs font-bold">{item.total_attempts}x</span></td>
-                  <td className="px-4 py-3">{item.is_payment_event?<span className="px-2 py-1 bg-red-50 text-red-600 rounded-md text-xs font-bold">YES</span>:<span className="text-gray-300 text-xs">—</span>}</td>
-                  <td className="px-4 py-3">{item.replayed?<span className="text-green-600 text-xs font-bold">✓</span>:<span className="text-gray-300 text-xs">—</span>}</td>
-                  <td className="px-4 py-3 flex items-center gap-2">
-                    <button onClick={()=>setSelectedItem(item)} className="flex items-center gap-1 px-2.5 py-1.5 bg-gray-50 hover:bg-gray-100 dark:bg-gray-700 dark:hover:bg-gray-600 text-[#0067A1] dark:text-[#0080C6] rounded-md text-xs font-bold transition-all border border-gray-100 dark:border-gray-600">
-                      <Eye size={12} />Details
-                    </button>
-                    {!item.replayed && (
-                      <button onClick={()=>{ setReplayItemId(item.id); setReplayReason("Manual administrative replay trigger."); }} disabled={replaying===item.id} className="flex items-center gap-1 px-3 py-1.5 bg-[#0067A1] text-white rounded-md text-xs font-bold hover:bg-[#073834] transition-all disabled:opacity-50">
-                        <RotateCcw size={12} />{replaying===item.id?"...":"Replay"}
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[700px] text-sm">
+              <thead className="bg-gray-50 dark:bg-gray-700/50">
+                <tr>{["Event Type","Failure Reason","Attempts","Payment","Replayed","Action"].map(h=><th key={h} className="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider">{h}</th>)}</tr>
+              </thead>
+              <tbody className="divide-y divide-gray-50 dark:divide-gray-700">
+                {data?.items?.length===0 ? (
+                  <tr><td colSpan={6} className="py-12 text-center text-gray-400">No items</td></tr>
+                ) : data?.items?.map(item => (
+                  <tr key={item.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
+                    <td className="px-4 py-3 font-mono text-xs text-[#0067A1] font-bold">{item.event_type}</td>
+                    <td className="px-4 py-3 text-gray-600 dark:text-gray-400 max-w-xs truncate text-xs">{item.failure_reason}</td>
+                    <td className="px-4 py-3"><span className="px-2 py-1 bg-orange-50 text-orange-700 rounded-md text-xs font-bold">{item.total_attempts}x</span></td>
+                    <td className="px-4 py-3">{item.is_payment_event?<span className="px-2 py-1 bg-red-50 text-red-600 rounded-md text-xs font-bold">YES</span>:<span className="text-gray-300 text-xs">—</span>}</td>
+                    <td className="px-4 py-3">{item.replayed?<span className="text-green-600 text-xs font-bold">✓</span>:<span className="text-gray-300 text-xs">—</span>}</td>
+                    <td className="px-4 py-3 flex items-center gap-2">
+                      <button onClick={()=>setSelectedItem(item)} className="flex items-center gap-1 px-2.5 py-1.5 bg-gray-50 hover:bg-gray-100 dark:bg-gray-700 dark:hover:bg-gray-600 text-[#0067A1] dark:text-[#0080C6] rounded-md text-xs font-bold transition-all border border-gray-100 dark:border-gray-600">
+                        <Eye size={12} />Details
                       </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                      {!item.replayed && (
+                        <button onClick={()=>{ setReplayItemId(item.id); setReplayReason("Manual administrative replay trigger."); }} disabled={replaying===item.id} className="flex items-center gap-1 px-3 py-1.5 bg-[#0067A1] text-white rounded-md text-xs font-bold hover:bg-[#073834] transition-all disabled:opacity-50">
+                          <RotateCcw size={12} />{replaying===item.id?"...":"Replay"}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -215,7 +217,7 @@ function DLQTab() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-in fade-in duration-200">
           <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-800 w-full max-w-md overflow-hidden transform scale-100 transition-all duration-300 animate-in zoom-in-95 duration-200">
             {/* Header */}
-            <div className="bg-gradient-to-r from-[#0067A1] to-[#126b64] text-white px-6 py-5 flex items-center justify-between">
+            <div className="bg-[#0067A1] text-white px-6 py-5 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-white/10 rounded-lg">
                   <RotateCcw className="w-5 h-5 text-white" />

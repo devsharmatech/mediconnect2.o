@@ -170,6 +170,19 @@ export default function DoctorMyPatientsPage() {
       );
     });
 
+  const maskPhoneNumber = (phone) => {
+    if (!phone) return "";
+    const str = String(phone).trim();
+    if (str.startsWith("ANONYMIZED_") || str.startsWith("DELETED_")) return "";
+    const digits = str.replace(/\D/g, "");
+    if (digits.length >= 10) {
+      const last4 = digits.slice(-4);
+      const prefix = digits.length > 10 ? `+${digits.slice(0, digits.length - 10)} ` : "";
+      return `${prefix}XXXXXX${last4}`;
+    }
+    return str.length > 4 ? str.slice(0, 2) + "******" + str.slice(-2) : str;
+  };
+
   const formatDate = (dateString) => {
     if (!dateString) return "";
     const date = new Date(dateString);
@@ -359,7 +372,7 @@ export default function DoctorMyPatientsPage() {
                     <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
                       <div className="flex items-center gap-2 min-w-0">
                         <FaPhone className="text-slate-400 shrink-0 text-[11px]" />
-                        <span className="truncate">{patient.phone || "No phone"}</span>
+                        <span className="truncate">{maskPhoneNumber(patient.phone) || "No phone"}</span>
                       </div>
                       {patient.email && (
                         <div className="flex items-center gap-1.5 min-w-0 max-w-[50%] text-slate-500" title={patient.email}>
@@ -657,7 +670,7 @@ export default function DoctorMyPatientsPage() {
               <div className="space-y-2 pt-1">
                 <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
                   <span className="text-slate-500 font-medium">Mobile Contact:</span>
-                  <span className="font-semibold text-slate-800">{selectedPatientForDetails.phone || "Not recorded"}</span>
+                  <span className="font-semibold text-slate-800">{maskPhoneNumber(selectedPatientForDetails.phone) || "Not recorded"}</span>
                 </div>
                 {selectedPatientForDetails.email && (
                   <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">

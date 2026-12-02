@@ -250,9 +250,14 @@ export async function GET(req) {
     }
 
     if (status) {
-      const statusNum = status === "active" ? 1 : 0;
-      conditions.push(sql`u.status = ${statusNum}`);
+      if (status === "active") {
+        conditions.push(sql`(u.status::text = '1' OR u.status::text = 'true' OR u.status::text = 'active')`);
+      } else if (status === "inactive") {
+        conditions.push(sql`(u.status::text = '0' OR u.status::text = 'false' OR u.status::text = 'inactive')`);
+      }
     }
+    // Exclude soft-deleted chemist accounts (BUG-154)
+    conditions.push(sql`(u.status::text != 'deleted' AND u.status::text != '-1')`);
 
     const whereClause = conditions.length > 0
       ? sql`WHERE ${conditions.reduce((acc, curr) => sql`${acc} AND ${curr}`)}`
@@ -302,10 +307,10 @@ export async function GET(req) {
         ${orderBy}
         LIMIT ${limit} OFFSET ${offset}
       `,
-      sql`SELECT count(*)::int as count FROM users WHERE role = 'chemist' AND status = 1`,
-      sql`SELECT count(*)::int as count FROM users WHERE role = 'chemist' AND status = 0`,
+      sql`SELECT count(*)::int as count FROM users WHERE role = 'chemist' AND (status::text = '1' OR status::text = 'true' OR status::text = 'active')`,
+      sql`SELECT count(*)::int as count FROM users WHERE role = 'chemist' AND (status::text = '0' OR status::text = 'false' OR status::text = 'inactive')`,
       sql`SELECT count(*)::int as count FROM chemist_details WHERE gstin IS NOT NULL AND gstin != ''`,
-      sql`SELECT count(*)::int as count FROM users WHERE role = 'chemist'`
+      sql`SELECT count(*)::int as count FROM users WHERE role = 'chemist' AND (status::text != 'deleted' AND status::text != '-1')`
     ]);
 
     const count = countRes[0]?.count || 0;

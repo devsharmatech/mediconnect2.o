@@ -69,8 +69,15 @@ const TYPE_COLORS = {
 
 const formatPatientPhone = (phone) => {
   if (!phone) return "";
-  if (String(phone).startsWith("ANONYMIZED_")) return "";
-  return phone;
+  const str = String(phone).trim();
+  if (str.startsWith("ANONYMIZED_") || str.startsWith("DELETED_")) return "";
+  const digits = str.replace(/\D/g, "");
+  if (digits.length >= 10) {
+    const last4 = digits.slice(-4);
+    const prefix = digits.length > 10 ? `+${digits.slice(0, digits.length - 10)} ` : "";
+    return `${prefix}XXXXXX${last4}`;
+  }
+  return str.length > 4 ? str.slice(0, 2) + "******" + str.slice(-2) : str;
 };
 
 const formatPatientEmail = (email) => {
@@ -242,6 +249,8 @@ function DoctorAppointmentsPage() {
       const res = await api.post("/appointment/doctor-appointments-detailed", {
         doctor_id: userId,
         date_filter: date,
+        status_filter: statusFilter,
+        type_filter: typeFilter,
         page: pageToLoad,
       });
 
@@ -310,7 +319,7 @@ function DoctorAppointmentsPage() {
   };
 
   useEffect(() => {
-    loadAppointments(1, dateFilter, false);
+    loadAppointments(page, dateFilter, false);
 
     // Real-time polling every 8 seconds so new appointments reflect immediately
     const pollInterval = setInterval(() => {
@@ -319,7 +328,7 @@ function DoctorAppointmentsPage() {
 
     return () => clearInterval(pollInterval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dateFilter, page]);
+  }, [dateFilter, statusFilter, typeFilter, page]);
 
   const updateAppointmentStatus = async (appointmentId, newStatus) => {
     try {
@@ -805,7 +814,7 @@ function DoctorAppointmentsPage() {
   const handlePageChange = (nextPage) => {
     if (!pagination) return;
     if (nextPage < 1 || nextPage > pagination.totalPages) return;
-    loadAppointments(nextPage, dateFilter);
+    setPage(nextPage);
   };
 
   const formatTime = (timeStr) => {
@@ -900,7 +909,10 @@ function DoctorAppointmentsPage() {
                 </label>
                 <select
                   value={dateFilter}
-                  onChange={(e) => setDateFilter(e.target.value)}
+                  onChange={(e) => {
+                    setDateFilter(e.target.value);
+                    setPage(1);
+                  }}
                   className="w-full p-2.5 rounded-md border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0067A1]/20 focus:border-[#0067A1] transition-all text-sm"
                 >
                   <option value="today">Today</option>
@@ -918,7 +930,10 @@ function DoctorAppointmentsPage() {
                 </label>
                 <select
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value);
+                    setPage(1);
+                  }}
                   className="w-full p-2.5 rounded-md border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0067A1]/20 focus:border-[#0067A1] transition-all text-sm"
                 >
                   <option value="all">All Status</option>
@@ -938,7 +953,10 @@ function DoctorAppointmentsPage() {
                 </label>
                 <select
                   value={typeFilter}
-                  onChange={(e) => setTypeFilter(e.target.value)}
+                  onChange={(e) => {
+                    setTypeFilter(e.target.value);
+                    setPage(1);
+                  }}
                   className="w-full p-2.5 rounded-md border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0067A1]/20 focus:border-[#0067A1] transition-all text-sm"
                 >
                   <option value="all">All Types</option>

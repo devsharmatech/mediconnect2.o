@@ -17,14 +17,20 @@ export async function GET(request) {
 
     const conditions = [sql`u.role = 'patient'`];
 
-    // Search: name, email, phone, or un_id
+    // Search: name, email, phone, un_id (supports "PAT-0246" format), or UUID
     if (search && search.trim()) {
-      const s = `%${search.trim()}%`;
+      const trimmed = search.trim();
+      const s = `%${trimmed}%`;
+      const numericOnly = trimmed.replace(/\D/g, "");
+      const numCondition = numericOnly ? sql`OR u.un_id = ${parseInt(numericOnly, 10)}` : sql``;
+
       conditions.push(sql`(
         pd.full_name ILIKE ${s} OR 
         pd.email ILIKE ${s} OR 
         u.phone_number ILIKE ${s} OR 
-        u.un_id::text ILIKE ${s}
+        u.un_id::text ILIKE ${s} OR
+        u.id::text ILIKE ${s}
+        ${numCondition}
       )`);
     }
 

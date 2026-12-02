@@ -76,7 +76,7 @@ export async function GET(req) {
     // Admin sees all leads — no filter needed
 
     if (search) {
-      query = query.or(`name.ilike.%${search}%,phone.ilike.%${search}%,lead_id.ilike.%${search}%,city.ilike.%${search}%`);
+      query = query.or(`name.ilike.%${search}%,phone.ilike.%${search}%,lead_id.ilike.%${search}%,city.ilike.%${search}%,care_types.cs.{"${search}"}`);
     }
 
     query = query.order("created_at", { ascending: false }).range(offset, offset + limit - 1);

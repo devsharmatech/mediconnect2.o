@@ -256,7 +256,7 @@ const AppointmentDetailsModal = ({
       return Number(appointment.final_fee);
     if (appointment.amount !== undefined && appointment.amount !== null)
       return Number(appointment.amount);
-    if (appointment.is_free) return 0;
+    if (appointment.is_free || String(appointment.payment_status || "").toLowerCase() === "free") return 0;
     if (!appointment.doctor) return 0;
     const doc = appointment.doctor;
 
@@ -313,13 +313,13 @@ const AppointmentDetailsModal = ({
   };
 
   const feePaid = getFee();
-  const paymentStatus =
-    feePaid === 0 ||
-    ["paid", "completed", "not_applicable", "free"].includes(
-      String(appointment.payment_status).toLowerCase()
-    )
-      ? "Paid"
-      : capitalize(appointment.payment_status || "pending");
+  const rawPayStatus = String(appointment.payment_status || "pending").toLowerCase();
+  const isFree = feePaid === 0 || rawPayStatus === "free" || Boolean(appointment.is_free);
+  const paymentStatus = isFree
+    ? "Free"
+    : (["paid", "completed"].includes(rawPayStatus)
+        ? "Paid"
+        : (["not_applicable"].includes(rawPayStatus) ? "Not Required" : "Pending"));
 
   let diseaseInfo = null;
   if (appointment.disease_info) {
@@ -494,9 +494,10 @@ const AppointmentDetailsModal = ({
               <span className="text-slate-300 dark:text-slate-600">|</span>
               <span
                 className={`px-2 py-0.5 rounded text-[10.5px] font-bold uppercase tracking-wider ${
-                  paymentStatus.toLowerCase() === "paid" ||
-                  paymentStatus.toLowerCase() === "completed"
+                  paymentStatus === "Paid"
                     ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                    : paymentStatus === "Free"
+                    ? "bg-sky-50 text-sky-800 border border-sky-200"
                     : "bg-amber-50 text-amber-800 border border-amber-200"
                 }`}
               >

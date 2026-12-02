@@ -978,9 +978,17 @@ function DoctorsContent() {
         if (doc.profile_picture && !doc.profile_picture.includes("ui-avatars.com")) {
           profileImage = doc.profile_picture;
         } else if (details.passport_photo) {
-          profileImage = Array.isArray(details.passport_photo) 
-            ? details.passport_photo[0] 
-            : details.passport_photo;
+          if (Array.isArray(details.passport_photo) && details.passport_photo.length > 0) {
+            profileImage = details.passport_photo[0];
+          } else if (typeof details.passport_photo === "string") {
+            try {
+              const parsed = JSON.parse(details.passport_photo);
+              if (Array.isArray(parsed) && parsed.length > 0) profileImage = parsed[0];
+              else if (typeof parsed === "string") profileImage = parsed;
+            } catch {
+              profileImage = details.passport_photo;
+            }
+          }
         } else if (doc.profile_picture) {
           profileImage = doc.profile_picture;
         }

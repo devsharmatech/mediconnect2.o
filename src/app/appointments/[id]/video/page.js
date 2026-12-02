@@ -137,6 +137,7 @@ function VideoCall({ appointmentId, userId, role }) {
   const [loading, setLoading] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
   const [hasRemoteUser, setHasRemoteUser] = useState(false);
+  const [hasEverConnected, setHasEverConnected] = useState(false);
   const [participantCount, setParticipantCount] = useState(1);
   const [joinError, setJoinError] = useState(null);
 
@@ -200,10 +201,10 @@ function VideoCall({ appointmentId, userId, role }) {
 
   /* ── call timer ──────────────────────────────── */
   useEffect(() => {
-    if (!joined) return;
+    if (!joined || !hasRemoteUser) return;
     const id = setInterval(() => setCallDuration((p) => p + 1), 1000);
     return () => clearInterval(id);
-  }, [joined]);
+  }, [joined, hasRemoteUser]);
 
   /* ── slot consumption watcher ─────────────────── */
   useEffect(() => {
@@ -463,6 +464,7 @@ function VideoCall({ appointmentId, userId, role }) {
           console.log(`[Agora] Subscribed to ${mediaType} from uid=${user.uid}`);
           remoteUsersRef.current.set(user.uid, user);
           setHasRemoteUser(true);
+          setHasEverConnected(true);
           setParticipantCount(remoteUsersRef.current.size + 1);
 
           if (mediaType === "video") {
@@ -511,6 +513,7 @@ function VideoCall({ appointmentId, userId, role }) {
         console.log(`[Agora] user-joined uid=${user.uid}`);
         remoteUsersRef.current.set(user.uid, user);
         setHasRemoteUser(true);
+        setHasEverConnected(true);
         setParticipantCount(remoteUsersRef.current.size + 1);
       });
 
@@ -531,6 +534,12 @@ function VideoCall({ appointmentId, userId, role }) {
         setParticipantCount(remaining + 1);
         const who = role === "doctor" ? "Patient" : "Doctor";
         toast(`${who} left the call`, { icon: "👋" });
+        if (role === "patient") {
+          toast("Doctor has ended the consultation. Redirecting to appointment summary...", { icon: "📋", duration: 3000 });
+          setTimeout(() => {
+            router.push(`/appointments?completed=${appointmentId}`);
+          }, 2500);
+        }
       });
 
       // ── Join channel with null uid → Agora auto-assigns (matches wildcard token) ──
@@ -555,6 +564,7 @@ function VideoCall({ appointmentId, userId, role }) {
         for (const rUser of client.remoteUsers) {
           remoteUsersRef.current.set(rUser.uid, rUser);
           setHasRemoteUser(true);
+          setHasEverConnected(true);
           setParticipantCount(remoteUsersRef.current.size + 1);
           if (rUser.hasVideo) {
             subscribeAndPlayRemote(rUser, "video");
@@ -783,6 +793,12 @@ function VideoCall({ appointmentId, userId, role }) {
     } catch (e) {
       console.warn("Failed to load prescription templates:", e);
       setPrescriptionTemplates([]);
+    }
+
+    if (!hasEverConnected && !hasRemoteUser) {
+      setRxLoading(false);
+      toast.error("Please wait until the patient connects to the video call before creating a prescription.");
+      return;
     }
 
     setRxLoading(false);

@@ -75,18 +75,22 @@ export default function ClinicalAnalyticsPage() {
   const downloadCSVReport = () => {
     if (!boardReport) return;
     const headers = ["Consultation ID", "Doctor", "Reason", "Timestamp"];
-    const rows = boardReport.safety_audit.override_list.map((o) => [
-      o.consultation_id, o.doctor, `"${o.reason}"`, o.timestamp,
+    const rows = (boardReport.safety_audit?.override_list || []).map((o) => [
+      `"${o.consultation_id || ""}"`,
+      `"${o.doctor || ""}"`,
+      `"${(o.reason || "").replace(/"/g, '""')}"`,
+      `"${o.timestamp || ""}"`,
     ]);
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+    const csvContent = [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodeURI(csvContent));
+    link.setAttribute("href", url);
     link.setAttribute("download", `medical_board_audit_${new Date().toISOString().split("T")[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const severityData = efficacyData
@@ -107,7 +111,7 @@ export default function ClinicalAnalyticsPage() {
   const overrides = boardReport?.safety_audit.override_list ?? [];
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100/70 p-4 sm:p-6 lg:p-8">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 p-4 sm:p-6 lg:p-8">
       <div className="max-w-7xl mx-auto space-y-8">
 
         {/* ── Header ── */}
@@ -272,20 +276,20 @@ export default function ClinicalAnalyticsPage() {
           </div>
         </div>
 
-        {/* ── Critical Overrides Table (White) ── */}
-        <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
+        {/* ── Critical Overrides Table (White / Dark) ── */}
+        <div className="bg-white dark:bg-slate-800 rounded-3xl border border-slate-100 dark:border-slate-700 shadow-sm overflow-hidden">
 
           {/* Section Header */}
-          <div className="px-6 sm:px-8 py-5 border-b border-slate-100 flex items-center justify-between">
+          <div className="px-6 sm:px-8 py-5 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-red-50 rounded-xl border border-red-100">
+              <div className="p-2 bg-red-50 dark:bg-red-950/30 rounded-xl border border-red-100 dark:border-red-900/40">
                 <AlertTriangle className="text-red-500 w-4 h-4" />
               </div>
-              <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
                 Critical Overrides Audit
               </h2>
             </div>
-            <span className="hidden sm:flex items-center gap-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest px-3 py-1.5 border border-slate-200 rounded-full bg-slate-50">
+            <span className="hidden sm:flex items-center gap-1.5 text-[10px] font-bold text-slate-400 dark:text-slate-300 uppercase tracking-widest px-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded-full bg-slate-50 dark:bg-slate-700">
               <Clock className="w-3 h-3" />
               Recent 5
             </span>
@@ -294,10 +298,10 @@ export default function ClinicalAnalyticsPage() {
           {/* Desktop Table */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full">
-              <thead className="bg-slate-50">
-                <tr className="border-b border-slate-100">
-                  <th className="px-8 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-widest">Doctor</th>
-                  <th className="px-4 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-widest">Override Reason</th>
+              <thead className="bg-slate-50 dark:bg-slate-800">
+                <tr className="border-b border-slate-100 dark:border-slate-700">
+                  <th className="px-8 py-4 text-left text-[10px] font-bold text-slate-500 dark:text-slate-300 uppercase tracking-widest">Doctor</th>
+                  <th className="px-4 py-4 text-left text-[10px] font-bold text-slate-500 dark:text-slate-300 uppercase tracking-widest">Override Reason</th>
                   <th className="px-4 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-widest">Timestamp</th>
                   <th className="px-8 py-4 text-right text-[10px] font-bold text-slate-500 uppercase tracking-widest">Status</th>
                 </tr>

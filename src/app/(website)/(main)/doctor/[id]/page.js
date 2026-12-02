@@ -682,9 +682,17 @@ function DoctorProfileContent() {
   if (doctor?.profile_picture && !doctor.profile_picture.includes("ui-avatars.com")) {
     profileImage = doctor.profile_picture;
   } else if (details.passport_photo) {
-    profileImage = Array.isArray(details.passport_photo) 
-      ? details.passport_photo[0] 
-      : details.passport_photo;
+    if (Array.isArray(details.passport_photo) && details.passport_photo.length > 0) {
+      profileImage = details.passport_photo[0];
+    } else if (typeof details.passport_photo === "string") {
+      try {
+        const parsed = JSON.parse(details.passport_photo);
+        if (Array.isArray(parsed) && parsed.length > 0) profileImage = parsed[0];
+        else if (typeof parsed === "string") profileImage = parsed;
+      } catch {
+        profileImage = details.passport_photo;
+      }
+    }
   } else if (doctor?.profile_picture) {
     profileImage = doctor.profile_picture;
   }

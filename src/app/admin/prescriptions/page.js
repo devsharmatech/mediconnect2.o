@@ -36,6 +36,7 @@ import {
 export default function AdminPrescriptionsPage() {
   const [prescriptions, setPrescriptions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [serverStats, setServerStats] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -83,6 +84,9 @@ export default function AdminPrescriptionsPage() {
       if (!data.success) throw new Error(data.error || "Failed to load prescriptions");
 
       setPrescriptions(data.data?.items || []);
+      if (data.data?.stats) {
+        setServerStats(data.data.stats);
+      }
       setPagination({
         currentPage: data.data?.page || 1,
         totalPages: Math.max(1, Math.ceil((data.data?.total || 0) / (data.data?.limit || 15))),
@@ -186,17 +190,16 @@ export default function AdminPrescriptionsPage() {
       `"Protected Under DPDP Act 2023"`,
     ]);
 
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
+    link.setAttribute("href", url);
     link.setAttribute("download", `prescriptions_audit_${dayjs().format("YYYY-MM-DD")}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
     toast.success("Audit CSV downloaded");
   };
 
@@ -230,13 +233,19 @@ export default function AdminPrescriptionsPage() {
 
   // KPI calculations
   const stats = useMemo(() => {
+    if (serverStats) {
+      return {
+        active: serverStats.active,
+        completed: serverStats.completed,
+      };
+    }
     const active = prescriptions.filter((p) => !p.is_draft && (p.status === "active" || !p.status)).length;
     const completed = prescriptions.filter((p) => p.status === "completed").length;
     return {
       active,
       completed,
     };
-  }, [prescriptions]);
+  }, [prescriptions, serverStats]);
 
   const resetFilters = () => {
     setSearchInput("");
@@ -433,11 +442,11 @@ export default function AdminPrescriptionsPage() {
       </div>
 
       {/* ─── Prescription Audit Table ─── */}
-      <div className="bg-white rounded-[5px] border border-slate-200 overflow-hidden shadow-2xs">
+      <div className="bg-white dark:bg-slate-900 rounded-[5px] border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold text-[11px] uppercase tracking-wider">
+              <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-semibold text-[11px] uppercase tracking-wider">
                 <th className="py-2.5 px-3 w-10 text-center">
                   <input
                     type="checkbox"

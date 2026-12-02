@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo, useRef } from "react";
+import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import {
@@ -30,6 +31,7 @@ import {
   CheckCircle,
   XCircle,
   FileText,
+  FileCheck2,
   Shield,
   CreditCard,
   BadgeCheck,
@@ -574,7 +576,24 @@ function OnboardingModal({ isOpen, onClose, doctor, onSave }) {
         dmc_mci_certificate: Array.isArray(details.dmc_mci_certificate) ? details.dmc_mci_certificate : (details.dmc_mci_certificate ? [details.dmc_mci_certificate] : []),
         aadhaar_pan_license: Array.isArray(details.aadhaar_pan_license) ? details.aadhaar_pan_license : (details.aadhaar_pan_license ? [details.aadhaar_pan_license] : []),
         address_proof: Array.isArray(details.address_proof) ? details.address_proof : (details.address_proof ? [details.address_proof] : []),
-        passport_photo: Array.isArray(details.passport_photo) ? details.passport_photo : (details.passport_photo ? [details.passport_photo] : []),
+        passport_photo: (() => {
+          const rawPic = doctor.profile_picture || doctor.users?.profile_picture;
+          if (rawPic && typeof rawPic === "string" && rawPic.startsWith("http") && !rawPic.includes("ui-avatars.com")) {
+            return [rawPic];
+          }
+          const p = details.passport_photo;
+          if (!p || p === "[]") return [];
+          if (Array.isArray(p) && p.length > 0) return p.map(u => String(u).replace(/::text$/, "").replace(/^['"]|['"]$/g, "")).filter(Boolean);
+          if (typeof p === "string") {
+            try {
+              const parsed = JSON.parse(p);
+              if (Array.isArray(parsed)) return parsed.map(u => String(u).replace(/::text$/, "").replace(/^['"]|['"]$/g, "")).filter(Boolean);
+              if (typeof parsed === "string") return [parsed.replace(/::text$/, "").replace(/^['"]|['"]$/g, "")];
+            } catch {}
+            if (p.startsWith("http")) return [p.replace(/::text$/, "").replace(/^['"]|['"]$/g, "")];
+          }
+          return [];
+        })(),
         clinic_photos: Array.isArray(details.clinic_photos) ? details.clinic_photos : [],
         signature_url: Array.isArray(details.signature_url) ? details.signature_url[0] : (details.signature_url || null),
       });
@@ -2648,14 +2667,31 @@ function DoctorDetailsModal({ doctor, isOpen, onClose }) {
 
   const getProfilePhoto = () => {
     if (!doctor) return null;
-    const pic = doctor.profile_picture;
-    if (pic && pic !== "[]" && pic !== "null" && typeof pic === "string" && pic.startsWith("http") && !pic.includes("placehold.co") && !pic.includes("ui-avatars.com")) return pic;
-    const userPic = doctor.users?.profile_picture;
-    if (userPic && userPic !== "[]" && userPic !== "null" && typeof userPic === "string" && userPic.startsWith("http") && !userPic.includes("placehold.co") && !userPic.includes("ui-avatars.com")) return userPic;
+    const cleanStr = (u) => typeof u === "string" ? u.replace(/::text$/, "").replace(/^['"]|['"]$/g, "").trim() : "";
+    const pic = cleanStr(doctor.profile_picture);
+    if (pic && pic !== "[]" && pic !== "null" && pic.startsWith("http") && !pic.includes("placehold.co") && !pic.includes("ui-avatars.com")) return pic;
+    const userPic = cleanStr(doctor.users?.profile_picture);
+    if (userPic && userPic !== "[]" && userPic !== "null" && userPic.startsWith("http") && !userPic.includes("placehold.co") && !userPic.includes("ui-avatars.com")) return userPic;
     const passport = details.passport_photo;
-    if (Array.isArray(passport) && passport.length > 0 && passport[0]?.startsWith("http") && !passport[0].includes("ui-avatars.com")) return passport[0];
-    if (typeof passport === "string" && passport && passport !== "[]" && passport.startsWith("http") && !passport.includes("ui-avatars.com")) return passport;
-    if (pic && typeof pic === "string" && pic.startsWith("http")) return pic;
+    if (Array.isArray(passport) && passport.length > 0) {
+      const u = cleanStr(passport[0]);
+      if (u.startsWith("http") && !u.includes("ui-avatars.com")) return u;
+    }
+    if (typeof passport === "string" && passport && passport !== "[]") {
+      try {
+        const parsed = JSON.parse(passport);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const u = cleanStr(parsed[0]);
+          if (u.startsWith("http") && !u.includes("ui-avatars.com")) return u;
+        } else if (typeof parsed === "string") {
+          const u = cleanStr(parsed);
+          if (u.startsWith("http") && !u.includes("ui-avatars.com")) return u;
+        }
+      } catch {}
+      const u = cleanStr(passport);
+      if (u.startsWith("http") && !u.includes("ui-avatars.com")) return u;
+    }
+    if (pic && pic.startsWith("http")) return pic;
     const docName = details.full_name || "Doctor";
     return `https://ui-avatars.com/api/?name=${encodeURIComponent(docName.trim())}&background=0067A1&color=fff&bold=true`;
   };
@@ -3204,15 +3240,9 @@ function DoctorDetailsModal({ doctor, isOpen, onClose }) {
                             Passport Photo
                           </span>
                           <div className="flex items-center gap-2">
-                            {Array.isArray(details.passport_photo) && details.passport_photo.length > 0 ? (
+                            {getProfilePhoto() ? (
                               <img
-                                src={details.passport_photo[0]}
-                                alt="Passport"
-                                className="h-10 w-10 rounded-full object-cover border border-gray-300 dark:border-gray-600"
-                              />
-                            ) : details.passport_photo ? (
-                              <img
-                                src={details.passport_photo}
+                                src={getProfilePhoto()}
                                 alt="Passport"
                                 className="h-10 w-10 rounded-full object-cover border border-gray-300 dark:border-gray-600"
                               />
@@ -3440,6 +3470,7 @@ export default function DoctorsPage() {
   const [invitingDoctorId, setInvitingDoctorId] = useState(null);
   const [specialties, setSpecialties] = useState([]);
   const [summary, setSummary] = useState({ total: 0, active: 0, pending: 0, verified: 0 });
+  const [pendingChangeCount, setPendingChangeCount] = useState(0);
 
   // Admin OTP Deletion Authorization States
   const [deleteOtpStep, setDeleteOtpStep] = useState("confirm"); // "confirm" | "otp"
@@ -3453,6 +3484,14 @@ export default function DoctorsPage() {
       const stored = localStorage.getItem("userPhone") || JSON.parse(localStorage.getItem("userData") || "{}")?.phone_number || "";
       if (stored) setAdminPhone(stored);
     }
+    fetch("/api/admin/doctors/change-requests?status=pending&limit=1")
+      .then((r) => r.json())
+      .then((json) => {
+        if (json?.success && json.data?.summary) {
+          setPendingChangeCount(json.data.summary.pending || 0);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const handleSendDeleteOtp = async () => {
@@ -3764,14 +3803,25 @@ export default function DoctorsPage() {
       setIsExporting(true);
       const idsToExport = exportType === "selected" ? selectedIds : "all";
 
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("adminToken") || localStorage.getItem("token") || localStorage.getItem("authToken")
+          : null;
+      const headers = {
+        "Content-Type": "application/json",
+        "x-audit-ack": "true",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      };
+
       const res = await fetch("/api/admin/doctors/export", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
+        credentials: "include",
         body: JSON.stringify({
           ids: idsToExport,
           format: format,
           consentAcknowledged: true,
-          admin_id: "admin-system", // In a real app, this would be from the session
+          admin_id: typeof window !== "undefined" ? (localStorage.getItem("userId") || "admin-system") : "admin-system",
         }),
       });
 
@@ -3901,14 +3951,31 @@ export default function DoctorsPage() {
 
   const getProfilePhoto = (doctor) => {
     if (!doctor) return null;
-    const pic = doctor.profile_picture;
-    if (pic && pic !== "[]" && pic !== "null" && typeof pic === "string" && pic.startsWith("http") && !pic.includes("placehold.co") && !pic.includes("ui-avatars.com")) return pic;
-    const userPic = doctor.users?.profile_picture;
-    if (userPic && userPic !== "[]" && userPic !== "null" && typeof userPic === "string" && userPic.startsWith("http") && !userPic.includes("placehold.co") && !userPic.includes("ui-avatars.com")) return userPic;
+    const cleanStr = (u) => typeof u === "string" ? u.replace(/::text$/, "").replace(/^['"]|['"]$/g, "").trim() : "";
+    const pic = cleanStr(doctor.profile_picture);
+    if (pic && pic !== "[]" && pic !== "null" && pic.startsWith("http") && !pic.includes("placehold.co") && !pic.includes("ui-avatars.com")) return pic;
+    const userPic = cleanStr(doctor.users?.profile_picture);
+    if (userPic && userPic !== "[]" && userPic !== "null" && userPic.startsWith("http") && !userPic.includes("placehold.co") && !userPic.includes("ui-avatars.com")) return userPic;
     const passport = doctor.doctor_details?.passport_photo;
-    if (Array.isArray(passport) && passport.length > 0 && passport[0]?.startsWith("http") && !passport[0].includes("ui-avatars.com")) return passport[0];
-    if (typeof passport === "string" && passport && passport !== "[]" && passport.startsWith("http") && !passport.includes("ui-avatars.com")) return passport;
-    if (pic && typeof pic === "string" && pic.startsWith("http")) return pic;
+    if (Array.isArray(passport) && passport.length > 0) {
+      const u = cleanStr(passport[0]);
+      if (u.startsWith("http") && !u.includes("ui-avatars.com")) return u;
+    }
+    if (typeof passport === "string" && passport && passport !== "[]") {
+      try {
+        const parsed = JSON.parse(passport);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const u = cleanStr(parsed[0]);
+          if (u.startsWith("http") && !u.includes("ui-avatars.com")) return u;
+        } else if (typeof parsed === "string") {
+          const u = cleanStr(parsed);
+          if (u.startsWith("http") && !u.includes("ui-avatars.com")) return u;
+        }
+      } catch {}
+      const u = cleanStr(passport);
+      if (u.startsWith("http") && !u.includes("ui-avatars.com")) return u;
+    }
+    if (pic && pic.startsWith("http")) return pic;
     const docName = doctor.doctor_details?.full_name || "Doctor";
     return `https://ui-avatars.com/api/?name=${encodeURIComponent(docName.trim())}&background=0067A1&color=fff&bold=true`;
   };
@@ -3946,6 +4013,18 @@ export default function DoctorsPage() {
                     </motion.p>
                   </div>
                   <div className="flex flex-wrap items-center gap-3 mt-4 sm:mt-0">
+                    <Link
+                      href="/admin/doctors/change-requests"
+                      className="flex items-center gap-2 px-4 py-2 text-sm bg-[#0067A1] hover:bg-[#005282] text-white font-semibold rounded-lg transition-colors"
+                    >
+                      <FileCheck2 size={18} />
+                      <span>Change Requests</span>
+                      {pendingChangeCount > 0 && (
+                        <span className="px-1.5 py-0.5 text-[11px] font-bold bg-amber-400 text-slate-900 rounded-full leading-none">
+                          {pendingChangeCount}
+                        </span>
+                      )}
+                    </Link>
                     <motion.button
                       whileHover={{ scale: 1.05 }}
                       whileTap={{ scale: 0.95 }}

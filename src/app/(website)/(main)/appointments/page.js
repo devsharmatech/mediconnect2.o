@@ -89,6 +89,7 @@ const getAppointmentStart = (apt) => {
 
 const isVideoAppointment = (apt) => {
   const t = String(apt?.appointment_type || apt?.type || "").toLowerCase().trim();
+  if (t.includes("home") || t.includes("clinic") || t.includes("in_person")) return false;
   return (
     t.includes("video") ||
     ["teleconsultation", "instant_call", "telemedicine", "instant"].includes(t)
@@ -191,10 +192,11 @@ const canModifyAppointment = (apt, now = new Date()) => {
 };
 
 const getAppointmentTypeKey = (apt) => {
-  const t = String(apt?.appointment_type || apt?.type || "clinic_visit").toLowerCase().trim();
-  if (t.includes("video") || ["teleconsultation", "instant_call", "telemedicine", "instant"].includes(t)) return "video";
+  const t = String(apt?.appointment_type || apt?.type || "").toLowerCase().trim();
   if (t.includes("home")) return "home";
-  return "clinic";
+  if (t.includes("clinic") || t.includes("in_person") || t.includes("hospital")) return "clinic";
+  if (t.includes("video") || ["teleconsultation", "instant_call", "telemedicine", "instant", "online"].includes(t)) return "video";
+  return "video";
 };
 
 const getAppointmentTypeLabel = (apt) => {
@@ -1279,7 +1281,7 @@ export default function AppointmentsPage() {
                 </div>
               )}
 
-              {/* Date Picker */}
+              {/* Date Picker & Doctor Availability Indicator (BUG-052 Fix) */}
               <div className="space-y-2">
                 <label className="block text-xs font-medium text-gray-700">
                   <FaCalendarAlt className="inline w-3 h-3 mr-1 text-[#0067A1]" />
@@ -1292,6 +1294,19 @@ export default function AppointmentsPage() {
                   min={new Date().toISOString().split("T")[0]}
                   onChange={(e) => setRescheduleDate(e.target.value)}
                 />
+                {!rescheduleSlotsLoading && rescheduleDate && (
+                  rescheduleSlots.length > 0 ? (
+                    <div className="flex items-center gap-1.5 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-lg">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span>Doctor is available on this date ({rescheduleSlots.filter(s => !s.slot_booked && !["booked", "approved", "completed", "freezed"].includes(s.status)).length} open slots)</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 text-xs text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-lg">
+                      <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span>Doctor is unavailable / no open slots on this date. Please select another date.</span>
+                    </div>
+                  )
+                )}
               </div>
 
               {/* Time Slots */}
@@ -1766,7 +1781,7 @@ const AppointmentCard = ({
   const isCompleted = effectiveStatus === "completed" || normalizeStatus(appointment.status) === "completed";
   const hasRx = hasPrescription || appointment.has_prescription || !!appointment.prescription_id || isCompleted;
   const isDigiLockerSaved = !!(appointment.prescription_saved_in_digilocker || appointment.prescription?.is_saved_in_digilocker);
-  const showVideoButton = timing.isVideo && !isCompleted && !isPast && !isExpired;
+  const showVideoButton = timing.isVideo && appointmentTypeKey === "video" && !isCompleted && !isPast && !isExpired;
 
   // Doctor image resolution
   const doctorImageUrl = (() => {

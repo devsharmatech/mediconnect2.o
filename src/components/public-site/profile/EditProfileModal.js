@@ -65,6 +65,13 @@ const EditProfileModal = ({ isOpen, onClose, userData, onSave }) => {
         }
       }
 
+      const rawPhone =
+        userData.user?.phone_number ||
+        userData.phone_number ||
+        details.phone_number ||
+        "";
+      const cleanPhone = String(rawPhone).startsWith("ANONYMIZED_") ? "" : rawPhone;
+
       setFormData({
         full_name:
           details.full_name ||
@@ -76,11 +83,7 @@ const EditProfileModal = ({ isOpen, onClose, userData, onSave }) => {
           userData.email ||
           userData.user?.email ||
           "",
-        phone_number:
-          userData.user?.phone_number ||
-          userData.phone_number ||
-          details.phone_number ||
-          "",
+        phone_number: cleanPhone,
         gender:
           details.gender ||
           userData.gender ||
@@ -162,13 +165,17 @@ const EditProfileModal = ({ isOpen, onClose, userData, onSave }) => {
   const validateForm = () => {
     const newErrors = {};
 
-    if (!formData.full_name.trim()) {
-      newErrors.full_name = "Name is required";
+    const cleanName = formData.full_name ? formData.full_name.trim() : "";
+    if (!cleanName || cleanName.length < 2) {
+      newErrors.full_name = "Full name must be at least 2 characters long";
+    } else if (!/^[a-zA-Z\s.'-]+$/.test(cleanName)) {
+      newErrors.full_name = "Full name should only contain letters and spaces";
     }
 
-    if (!formData.email.trim()) {
+    const cleanEmail = formData.email ? formData.email.trim() : "";
+    if (!cleanEmail) {
       newErrors.email = "Email is required";
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       newErrors.email = "Invalid email format";
     }
 
@@ -186,8 +193,11 @@ const EditProfileModal = ({ isOpen, onClose, userData, onSave }) => {
       }
     }
 
-    if (!formData.address.trim()) {
-      newErrors.address = "Address is required";
+    const cleanAddress = formData.address ? formData.address.trim() : "";
+    if (!cleanAddress || cleanAddress.length < 5) {
+      newErrors.address = "Address must be at least 5 characters long";
+    } else if (!/[a-zA-Z]/.test(cleanAddress)) {
+      newErrors.address = "Please enter a valid residential address";
     }
 
     setErrors(newErrors);
@@ -312,17 +322,20 @@ const EditProfileModal = ({ isOpen, onClose, userData, onSave }) => {
                   placeholder="Enter your email"
                 />
 
-                {/* Phone Number (Disabled) */}
-                <FormField
-                  icon={FaPhone}
-                  label="Phone Number"
-                  name="phone_number"
-                  type="tel"
-                  value={formData.phone_number}
-                  onChange={handleChange}
-                  disabled
-                  placeholder="Phone number"
-                />
+                {/* Phone Number (Verified Account Identifier) */}
+                <div className="space-y-1.5">
+                  <FormField
+                    icon={FaPhone}
+                    label="Phone Number (Verified)"
+                    name="phone_number"
+                    type="tel"
+                    value={formData.phone_number}
+                    onChange={handleChange}
+                    disabled
+                    placeholder="Phone number"
+                  />
+                  <p className="text-[11px] text-slate-400 -mt-0.5">Primary login number is verified. To update your number, contact support.</p>
+                </div>
 
                 {/* Gender */}
                 <div className="space-y-1.5">

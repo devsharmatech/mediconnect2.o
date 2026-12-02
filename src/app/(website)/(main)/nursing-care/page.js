@@ -50,6 +50,8 @@ export default function NursingCareRequestPage() {
   // Auto-fill from profile
   useEffect(() => {
     try {
+      const savedGender = typeof window !== "undefined" ? sessionStorage.getItem("nursing_draft_gender") : null;
+      if (savedGender) setGender(savedGender);
       const userData = localStorage.getItem("userData");
       const userId = localStorage.getItem("userId");
       if (userData && userId) {
@@ -73,7 +75,11 @@ export default function NursingCareRequestPage() {
         setPhone(profile.phone_number);
         setEmail(profile.email);
         setAge(profile.age ? String(profile.age) : "");
-        setGender(profile.gender);
+        if (profile.gender) {
+          setGender(profile.gender);
+        } else if (savedGender) {
+          setGender(savedGender);
+        }
       }
     } catch { /* ignore */ }
   }, []);
@@ -90,6 +96,10 @@ export default function NursingCareRequestPage() {
 
     if (!name || !phone || !city || !duration || careTypes.length === 0) {
       setError("Please fill in all required fields and select at least one care type.");
+      return;
+    }
+    if (age && (Number(age) < 1 || Number(age) > 120)) {
+      setError("Patient age must be between 1 and 120 years.");
       return;
     }
     if (!dataConsent || !commConsent) {
@@ -136,7 +146,7 @@ export default function NursingCareRequestPage() {
   // ─── Success Screen ──────────────────────────────────
   if (submitted) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-[#e6f2f1] via-white to-[#d5eeec] flex items-center justify-center p-4">
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -176,9 +186,9 @@ export default function NursingCareRequestPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#e6f2f1] via-white to-[#d5eeec]">
+    <div className="min-h-screen bg-slate-50">
       {/* Hero */}
-      <div className="bg-gradient-to-br from-[#0067A1] to-[#0080C6] text-white py-12 px-4">
+      <div className="bg-[#0067A1] text-white py-12 px-4">
         <div className="max-w-3xl mx-auto text-center">
           <div className="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center mx-auto mb-4">
             <Heart className="w-8 h-8 text-white" />
@@ -286,7 +296,7 @@ export default function NursingCareRequestPage() {
                   value={age}
                   onChange={(e) => setAge(e.target.value)}
                   readOnly={userProfile && !editProfile}
-                  min="0" max="150"
+                  min="1" max="120"
                   className={`w-full px-4 py-2.5 border rounded-xl ${userProfile && !editProfile ? "bg-gray-50 text-gray-600" : "bg-white"} border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#0067A1]/30`}
                 />
               </div>
@@ -294,7 +304,15 @@ export default function NursingCareRequestPage() {
                 <label className="block text-sm font-medium text-gray-700 mb-1">Gender</label>
                 <select
                   value={gender}
-                  onChange={(e) => setGender(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setGender(val);
+                    try {
+                      if (typeof window !== "undefined") {
+                        sessionStorage.setItem("nursing_draft_gender", val);
+                      }
+                    } catch {}
+                  }}
                   disabled={userProfile && !editProfile}
                   className={`w-full px-4 py-2.5 border rounded-xl ${userProfile && !editProfile ? "bg-gray-50 text-gray-600" : "bg-white"} border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#0067A1]/30`}
                 >

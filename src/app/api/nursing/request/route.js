@@ -57,10 +57,19 @@ export async function POST(req) {
       "Post-Surgical Care",
       "ICU-Trained Nurse (Home)",
       "Caregiver / Attendant Support",
+      "Medical & Nursing Equipment",
     ];
     const invalidTypes = care_types.filter((t) => !allowedCareTypes.includes(t));
     if (invalidTypes.length > 0) {
       return failure(`Invalid care type(s): ${invalidTypes.join(", ")}`);
+    }
+
+    // Age validation (BUG-012)
+    if (age !== undefined && age !== null && age !== "") {
+      const ageNum = Number(age);
+      if (isNaN(ageNum) || ageNum < 1 || ageNum > 120) {
+        return failure("Patient age must be between 1 and 120.");
+      }
     }
 
     // Validate duration

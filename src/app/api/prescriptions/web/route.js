@@ -136,12 +136,16 @@ export async function GET(req) {
     }
 
     if (search && search.trim()) {
-      const s = `%${search.trim()}%`;
+      const rawSearch = search.trim();
+      const s = `%${rawSearch}%`;
+      const cleanDigits = rawSearch.replace(/\D/g, "");
+      const digitMatch = cleanDigits ? `%${cleanDigits}%` : null;
       conditions.push(sql`(
         p.notes::text ILIKE ${s} OR 
         p.diagnosis::text ILIKE ${s} OR 
         p.id::text ILIKE ${s} OR 
         p.unid::text ILIKE ${s} OR
+        ${digitMatch ? sql`p.unid::text ILIKE ${digitMatch} OR` : sql``}
         pd.full_name ILIKE ${s} OR 
         dd.full_name ILIKE ${s} OR
         pu.phone_number ILIKE ${s}
@@ -149,11 +153,11 @@ export async function GET(req) {
     }
 
     if (startDate && endDate) {
-      conditions.push(sql`p.created_at >= ${startDate}::timestamptz AND p.created_at <= (${endDate}::date + INTERVAL '1 day')`);
+      conditions.push(sql`p.created_at >= (${startDate}::date AT TIME ZONE 'Asia/Kolkata') AND p.created_at < ((${endDate}::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Kolkata')`);
     } else if (startDate) {
-      conditions.push(sql`p.created_at >= ${startDate}::timestamptz`);
+      conditions.push(sql`p.created_at >= (${startDate}::date AT TIME ZONE 'Asia/Kolkata')`);
     } else if (endDate) {
-      conditions.push(sql`p.created_at <= (${endDate}::date + INTERVAL '1 day')`);
+      conditions.push(sql`p.created_at < ((${endDate}::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Kolkata')`);
     }
 
     const whereClause = conditions.length > 0 
@@ -234,11 +238,26 @@ export async function GET(req) {
       };
     });
 
+    const [countsRow] = await sql`
+      SELECT 
+        COUNT(*)::int AS total,
+        COUNT(CASE WHEN (p.status = 'active' OR p.status IS NULL) AND (p.is_draft = false OR p.is_draft IS NULL) THEN 1 END)::int AS active_count,
+        COUNT(CASE WHEN p.status = 'completed' THEN 1 END)::int AS completed_count,
+        COUNT(CASE WHEN p.is_draft = true THEN 1 END)::int AS draft_count
+      FROM prescriptions p
+    `;
+
     return success("Prescriptions fetched successfully", {
       items: enriched,
       page,
       limit,
       total: count || 0,
+      stats: {
+        total: countsRow?.total || 0,
+        active: countsRow?.active_count || 0,
+        completed: countsRow?.completed_count || 0,
+        draft: countsRow?.draft_count || 0,
+      },
     }, 200, { headers: corsHeaders });
   } catch (error) {
     console.error("GET /prescriptions error:", error);

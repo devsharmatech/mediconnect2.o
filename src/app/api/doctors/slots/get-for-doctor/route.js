@@ -179,7 +179,7 @@ export async function POST(req) {
       let current = new Date(`1970-01-01T${start}:00`);
       const endLimit = new Date(`1970-01-01T${end}:00`);
 
-      while (current < endLimit) {
+      while (current.getTime() + slotInterval * 60000 <= endLimit.getTime()) {
         const time = current.toTimeString().slice(0, 5);
         if (!slots.some((s) => s.time === time)) {
           slots.push({ time, status: "available", duration: `${slotInterval} min` });

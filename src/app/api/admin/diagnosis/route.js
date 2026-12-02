@@ -27,12 +27,21 @@ export async function GET(req) {
     const conditions = [];
 
     if (q) {
-      const pattern = `%${q}%`;
-      conditions.push(sql`(name ILIKE ${pattern} OR icd_code ILIKE ${pattern} OR category ILIKE ${pattern})`);
+      const rawQ = q.trim();
+      const pattern = `%${rawQ}%`;
+      const strippedQ = rawQ.replace(/[^a-zA-Z0-9]/g, "");
+      const strippedPattern = `%${strippedQ}%`;
+      conditions.push(sql`(
+        name ILIKE ${pattern} OR 
+        icd_code ILIKE ${pattern} OR 
+        REPLACE(REPLACE(COALESCE(icd_code, ''), '.', ''), ' ', '') ILIKE ${strippedPattern} OR
+        category ILIKE ${pattern} OR
+        description ILIKE ${pattern}
+      )`);
     }
 
     if (categoryFilter) {
-      conditions.push(sql`category = ${categoryFilter}`);
+      conditions.push(sql`(category ILIKE ${categoryFilter} OR category ILIKE ${'%' + categoryFilter + '%'})`);
     }
 
     if (status === "active") {

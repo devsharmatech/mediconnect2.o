@@ -573,6 +573,33 @@ function MedicineOrderContent() {
     }
   };
 
+  const handleApproveChemistQuote = async (orderId) => {
+    try {
+      setOrdersLoading(true);
+      const res = await fetch("/api/patients/orders/medicine/update-status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ order_id: orderId, status: "payment_pending" }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success("Quote approved! Proceeding to payment.");
+        setSelectedOrder((prev) => prev ? { ...prev, status: "payment_pending" } : prev);
+        setTimeout(() => {
+          const el = document.getElementById("chemist-upi-qr-card");
+          if (el) el.scrollIntoView({ behavior: "smooth" });
+        }, 300);
+        await fetchOrders(true);
+      } else {
+        toast.error(data.error || "Failed to approve quote");
+      }
+    } catch {
+      toast.error("Error approving quote");
+    } finally {
+      setOrdersLoading(false);
+    }
+  };
+
   // Copy UPI ID
   const handleCopyUpi = (upiId) => {
     if (!upiId) return;
@@ -1019,6 +1046,33 @@ function MedicineOrderContent() {
                             )}
                           </div>
                         </div>
+
+                        {/* Chemist Quote Approval Box (BUG-029) */}
+                        {selectedOrder.status === "quote_submitted" && (
+                          <div className="p-3.5 sm:p-4 rounded-xl bg-sky-50 border border-sky-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs mb-3">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <h4 className="text-xs sm:text-sm font-bold text-slate-900">
+                                  Chemist Quoted: ₹{selectedOrder.total_amount}
+                                </h4>
+                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-100 text-[#004F7C] border border-sky-200">
+                                  Quote Submitted
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-600 mt-0.5">
+                                Chemist has reviewed your medicine order and quoted ₹{selectedOrder.total_amount}. Approve this quote to proceed.
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleApproveChemistQuote(selectedOrder.id)}
+                              className="px-4 py-2 bg-[#0067A1] hover:bg-[#005282] active:scale-95 text-white rounded-lg text-xs font-semibold shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all shrink-0"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Approve Quote</span>
+                            </button>
+                          </div>
+                        )}
 
                         {/* Top Payment Pending Action Box (If Not Paid) */}
                         {!orderPaid && (

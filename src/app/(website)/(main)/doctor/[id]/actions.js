@@ -65,11 +65,32 @@ export async function getDoctorDetailsAction(doctorId) {
     const raw = rows[0];
     const details = raw.doctor_details || {};
 
+    let passportUrl = null;
+    const passportPhoto = details.passport_photo;
+    if (passportPhoto) {
+      if (Array.isArray(passportPhoto) && passportPhoto.length > 0) {
+        passportUrl = String(passportPhoto[0]).replace(/::text$/, "").replace(/^['"]|['"]$/g, "");
+      } else if (typeof passportPhoto === "string") {
+        try {
+          const parsed = JSON.parse(passportPhoto);
+          if (Array.isArray(parsed) && parsed.length > 0) passportUrl = String(parsed[0]).replace(/::text$/, "").replace(/^['"]|['"]$/g, "");
+          else if (typeof parsed === "string") passportUrl = String(parsed).replace(/::text$/, "").replace(/^['"]|['"]$/g, "");
+        } catch {
+          if (passportPhoto && passportPhoto !== "[]") passportUrl = passportPhoto.replace(/::text$/, "").replace(/^['"]|['"]$/g, "");
+        }
+      }
+    }
+
+    let cleanUserPic = raw.profile_picture ? String(raw.profile_picture).replace(/::text$/, "").replace(/^['"]|['"]$/g, "") : null;
+    const isRealUserPic = cleanUserPic && !cleanUserPic.includes("ui-avatars.com") && cleanUserPic.startsWith("http");
+    const isRealPassport = passportUrl && !passportUrl.includes("ui-avatars.com") && passportUrl.startsWith("http");
+    const resolvedPhoto = isRealUserPic ? cleanUserPic : (isRealPassport ? passportUrl : (cleanUserPic || "/dr.png"));
+
     // Sanitize patient-visible profile data per Screens 09 & 10 & Compliance Section 5
     // Strip private mobile/email, raw coordinates, uploaded certificate scans, and financial details
     const sanitizedDetails = {
       id: details.id,
-      full_name: details.full_name || raw.full_name,
+      full_name: details.full_name || raw.full_name || "Doctor",
       specialization: details.specialization,
       experience_years: details.experience_years,
       license_number: details.license_number,
@@ -101,12 +122,13 @@ export async function getDoctorDetailsAction(doctorId) {
       onboarding_status: details.onboarding_status,
       slot_interval_minutes: details.slot_interval_minutes,
       meta: details.meta ? { super_speciality: details.meta.super_speciality } : {},
+      passport_photo: [resolvedPhoto],
     };
 
     const sanitizedData = {
       id: raw.id,
-      full_name: raw.full_name,
-      profile_picture: raw.profile_picture,
+      full_name: details.full_name || raw.full_name || "Doctor",
+      profile_picture: resolvedPhoto,
       role: raw.role,
       doctor_details: sanitizedDetails,
     };
@@ -348,10 +370,18 @@ export async function checkDoctorDiscountAction(params) {
 }
 
 const SLOT_COLUMN_MAP = {
+  clinic: "clinic_slots",
   clinic_visit: "clinic_slots",
   clinic_follow_up: "clinic_slots",
+  in_person: "clinic_slots",
+  video: "video_slots",
+  video_call: "video_slots",
   video_consultation: "video_slots",
   video_follow_up: "video_slots",
+  teleconsultation: "video_slots",
+  telemedicine: "video_slots",
+  instant: "video_slots",
+  home: "home_slots",
   home_visit: "home_slots",
   home_follow_up: "home_slots",
   follow_up: "clinic_slots",
@@ -376,7 +406,7 @@ function parseTimeTo24h(str) {
   return clean;
 }
 
-function resolveIntervals(typeSlots, availableTime, fullWeekday, shortWeekday) {
+function resolveIntervals(typeSlots, availableTime, fullWeekday, shortWeekday, appointment_type = "video_consultation") {
   let rawSlots = typeSlots;
   if (typeof rawSlots === "string") {
     try { rawSlots = JSON.parse(rawSlots); } catch { rawSlots = null; }
@@ -407,7 +437,10 @@ function resolveIntervals(typeSlots, availableTime, fullWeekday, shortWeekday) {
     }
   }
 
-  if (intervals.length === 0 && availableTime) {
+  // BUG-131 FIX: Only clinic visits fall back to general available_time.
+  // Video and Home visits must NOT fall back to general clinic availability if unconfigured!
+  const isClinic = String(appointment_type).includes("clinic");
+  if (intervals.length === 0 && availableTime && isClinic) {
     let rawTime = availableTime;
     if (typeof rawTime === "string") {
       try { rawTime = JSON.parse(rawTime); } catch {}
@@ -474,20 +507,21 @@ export async function getDoctorSlotsAction({ doctor_id, date, appointment_type =
 
     const slotColumnKey = SLOT_COLUMN_MAP[appointment_type] || "video_slots";
     const typeSlots = doctor[slotColumnKey];
-    const intervals = resolveIntervals(typeSlots, doctor.available_time, fullWeekday, shortWeekday);
+    const intervals = resolveIntervals(typeSlots, doctor.available_time, fullWeekday, shortWeekday, appointment_type);
 
     if (intervals.length === 0) {
       return { success: true, data: [] };
     }
 
     const slots = [];
-    const slotInterval = Math.max(5, Number(doctor.slot_interval_minutes) || 15);
+    // BUG-059 & BUG-101 FIX: Harmonize slot interval default with doctor portal (10 mins) and include end limit slot
+    const slotInterval = Math.max(5, Number(doctor.slot_interval_minutes) || 10);
 
     intervals.forEach(({ start, end }) => {
       let current = new Date(`1970-01-01T${start}:00`);
       const endLimit = new Date(`1970-01-01T${end}:00`);
 
-      while (current < endLimit) {
+      while (current.getTime() + slotInterval * 60000 <= endLimit.getTime()) {
         const time = current.toTimeString().slice(0, 5);
         if (!slots.some(s => s.time === time)) {
           slots.push({ time, slot_booked: false });

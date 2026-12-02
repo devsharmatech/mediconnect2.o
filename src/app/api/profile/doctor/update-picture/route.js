@@ -47,7 +47,7 @@ export async function PUT(req) {
       if (userData.profile_picture) {
         try {
           const oldKey = extractKeyFromUrl(userData.profile_picture);
-          if (oldKey) {
+          if (oldKey && oldKey.startsWith("profile-pictures/")) {
             await deleteFromS3(oldKey);
           }
         } catch (cleanupErr) {
@@ -88,7 +88,15 @@ export async function PUT(req) {
           WHERE id = ${user_id}
         `;
       } catch (ddErr) {
-        console.warn("[DoctorUpdatePic] Synced users but doctor_details update skipped:", ddErr.message);
+        try {
+          await sql`
+            UPDATE doctor_details
+            SET passport_photo = ${JSON.stringify([profile_picture_url])}, updated_at = NOW()
+            WHERE id = ${user_id}
+          `;
+        } catch (ddErr2) {
+          console.warn("[DoctorUpdatePic] Synced users but doctor_details update skipped:", ddErr2.message);
+        }
       }
     }
 

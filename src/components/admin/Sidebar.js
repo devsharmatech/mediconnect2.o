@@ -26,6 +26,7 @@ import {
   UserPlus,
   Key,
   FileText,
+  FileCheck,
   Heart,
   Mail,
   LayoutDashboard,
@@ -116,6 +117,11 @@ export default function Sidebar({ open, mobileOpen, onToggle, onCloseMobile }) {
           name: "Doctors",
           icon: <Stethoscope className="w-4 h-4" />,
           path: `/admin/doctors`,
+        },
+        {
+          name: "Doctor Change Requests",
+          icon: <FileCheck className="w-4 h-4" />,
+          path: `/admin/doctors/change-requests`,
         },
         {
           name: "Diagnostic Labs",

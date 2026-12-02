@@ -17,7 +17,7 @@ export async function GET(req) {
             return success("Please provide at least 2 characters", { tests: [] });
         }
 
-        const terms = expandLabSearchTerms(query);
+        const terms = Array.from(new Set([query.toLowerCase(), ...expandLabSearchTerms(query)]));
         const likeConditions = terms.map((t) => `%${t}%`);
         const exactPattern = `%${query}%`;
 
@@ -37,6 +37,8 @@ export async function GET(req) {
               AND (
                   lt.test_name ILIKE ANY(${likeConditions})
                   OR lt.test_code ILIKE ANY(${likeConditions})
+                  OR lt.test_name ILIKE ${exactPattern}
+                  OR lt.test_code ILIKE ${exactPattern}
               )
             GROUP BY lt.test_name, c.name, c.id
             ORDER BY 

@@ -488,7 +488,11 @@ export default function ProfilePage() {
                   <InfoItem
                     icon={FaPhone}
                     label="Phone Number"
-                    value={`${userData.user.phone_number}`}
+                    value={
+                      userData.user.phone_number?.startsWith("ANONYMIZED_")
+                        ? "Not Available (Account Anonymized)"
+                        : userData.user.phone_number || "—"
+                    }
                   />
                   <InfoItem
                     icon={FaUser}

@@ -576,7 +576,7 @@ export default function ChemistLedgerAdminPage() {
                                 {utr && (
                                   <button
                                     onClick={() => copyToClipboard(utr)}
-                                    className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                                    className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer transition-colors"
                                     title="Copy UTR"
                                   >
                                     <Copy className="w-3 h-3" />

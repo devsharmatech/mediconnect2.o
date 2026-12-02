@@ -12,6 +12,7 @@ export async function GET(request) {
     const status = searchParams.get("status");
     const specialization = searchParams.get("specialization") || searchParams.get("specialty") || "";
     const feeFilter = searchParams.get("feeFilter") || searchParams.get("fee_filter");
+    const location = (searchParams.get("location") || searchParams.get("city") || "").trim();
     const publicOnly = searchParams.get("public_only") === "true";
 
     const offset = Math.max(0, (page - 1) * limit);
@@ -39,22 +40,50 @@ export async function GET(request) {
     }
 
     if (specialization && specialization !== "All Specialties" && specialization !== "all") {
-      const specPattern = `%${specialization.toLowerCase().trim()}%`;
-      conditions.push(sql`LOWER(COALESCE(d.specialization, '')) LIKE ${specPattern}`);
+      const cleanSpec = specialization.toLowerCase().trim();
+      if (cleanSpec === "ent" || cleanSpec === "ent specialist") {
+        conditions.push(sql`(
+          LOWER(COALESCE(d.specialization, '')) ~* '\\y(ent|ear|nose|throat|otolaryngology|otorhinolaryngology)\\y'
+          AND LOWER(COALESCE(d.specialization, '')) NOT LIKE '%gastro%'
+          AND LOWER(COALESCE(d.specialization, '')) NOT LIKE '%dent%'
+        )`);
+      } else {
+        const specPattern = `%${cleanSpec}%`;
+        conditions.push(sql`LOWER(COALESCE(d.specialization, '')) LIKE ${specPattern}`);
+      }
+    }
+
+    if (location && location.toLowerCase() !== "all" && location.toLowerCase() !== "all locations") {
+      const cleanLoc = location.toLowerCase().trim();
+      conditions.push(sql`(
+        LOWER(COALESCE(d.clinic_address, '')) LIKE ${'%' + cleanLoc + '%'}
+      )`);
     }
 
     if (search) {
-      const lowerSearch = search.toLowerCase();
+      const lowerSearch = search.toLowerCase().trim();
       const searchPattern = `%${lowerSearch}%`;
       const strippedDr = lowerSearch.replace(/^dr\.?\s+/i, "").trim();
       const namePattern = strippedDr ? `%${strippedDr}%` : searchPattern;
+
+      let specSearchCond;
+      if (lowerSearch === "ent") {
+        specSearchCond = sql`(
+          LOWER(COALESCE(d.specialization, '')) ~* '\\y(ent|ear|nose|throat|otolaryngology|otorhinolaryngology)\\y'
+          AND LOWER(COALESCE(d.specialization, '')) NOT LIKE '%gastro%'
+          AND LOWER(COALESCE(d.specialization, '')) NOT LIKE '%dent%'
+        )`;
+      } else {
+        specSearchCond = sql`LOWER(COALESCE(d.specialization, '')) LIKE ${searchPattern}`;
+      }
+
       conditions.push(sql`(
         LOWER(COALESCE(d.full_name, '')) LIKE ${searchPattern} OR
         LOWER(COALESCE(d.full_name, '')) LIKE ${namePattern} OR
         LOWER(COALESCE(d.email, '')) LIKE ${searchPattern} OR
         LOWER(COALESCE(u.phone_number, '')) LIKE ${searchPattern} OR
         LOWER(COALESCE(d.clinic_name, '')) LIKE ${searchPattern} OR
-        LOWER(COALESCE(d.specialization, '')) LIKE ${searchPattern} OR
+        ${specSearchCond} OR
         LOWER(COALESCE(d.license_number, '')) LIKE ${searchPattern} OR
         COALESCE(u.un_id::text, '') LIKE ${searchPattern}
       )`);

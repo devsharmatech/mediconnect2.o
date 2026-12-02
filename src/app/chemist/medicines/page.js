@@ -724,15 +724,22 @@ export default function MedicinesPage() {
  {sortedMedicines.map((m, index) => (
  <tr 
  key={m.id} 
- className="hover:bg-gradient-to-r hover:bg-[#004F7C]/5 dark:hover:from-gray-800/50 dark:hover:to-gray-900/50 transition-all duration-200 animate-fade-in"
+ className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-all duration-200 animate-fade-in"
  style={{ animationDelay: `${index * 50}ms` }}
  >
  <td className="p-4 font-medium text-gray-900 dark:text-white">
  <div className="flex items-center space-x-3">
- <div className="w-8 h-8 bg-[#0067A1]/10 dark:bg-[#003358]/30 rounded-lg flex items-center justify-center">
+ <div className="w-8 h-8 bg-[#0067A1]/10 dark:bg-[#003358]/30 rounded-lg flex items-center justify-center shrink-0">
  <Pill size={16} className="text-[#0067A1] dark:text-[#0080C6]" />
  </div>
- <span>{m.name}</span>
+ <div className="flex items-center gap-2">
+  <span>{m.name}</span>
+  {m.is_prescription_required || ["antibiotic", "schedule h", "sedative", "steroid", "cardiovascular"].some(rx => String(m.category || "").toLowerCase().includes(rx) || String(m.description || "").toLowerCase().includes("prescription")) ? (
+    <span className="px-1.5 py-0.5 text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 rounded shrink-0">Rx Required</span>
+  ) : (
+    <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded shrink-0">OTC</span>
+  )}
+ </div>
  </div>
  </td>
  <td className="p-4 text-gray-600 dark:text-gray-300">{m.brand}</td>

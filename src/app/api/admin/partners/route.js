@@ -20,7 +20,14 @@ export async function GET(req) {
         FROM nursing_partners p
         LEFT JOIN partner_lead_assignments pla ON pla.partner_id = p.id
         WHERE
-          (p.name ILIKE ${'%' + search + '%'} OR p.phone ILIKE ${'%' + search + '%'} OR p.city ILIKE ${'%' + search + '%'})
+          (
+            p.name ILIKE ${'%' + search + '%'} OR 
+            p.phone ILIKE ${'%' + search + '%'} OR 
+            p.city ILIKE ${'%' + search + '%'} OR
+            p.owner_name ILIKE ${'%' + search + '%'} OR
+            p.contact_person ILIKE ${'%' + search + '%'} OR
+            p.email ILIKE ${'%' + search + '%'}
+          )
           AND ${service} = ANY(p.services)
         GROUP BY p.id
         ORDER BY p.created_at DESC
@@ -30,7 +37,13 @@ export async function GET(req) {
         SELECT p.*, COUNT(pla.id) AS total_assigned
         FROM nursing_partners p
         LEFT JOIN partner_lead_assignments pla ON pla.partner_id = p.id
-        WHERE p.name ILIKE ${'%' + search + '%'} OR p.phone ILIKE ${'%' + search + '%'} OR p.city ILIKE ${'%' + search + '%'}
+        WHERE 
+          p.name ILIKE ${'%' + search + '%'} OR 
+          p.phone ILIKE ${'%' + search + '%'} OR 
+          p.city ILIKE ${'%' + search + '%'} OR
+          p.owner_name ILIKE ${'%' + search + '%'} OR
+          p.contact_person ILIKE ${'%' + search + '%'} OR
+          p.email ILIKE ${'%' + search + '%'}
         GROUP BY p.id
         ORDER BY p.created_at DESC
       `;

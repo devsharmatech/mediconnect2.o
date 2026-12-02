@@ -13,6 +13,7 @@
 
 import { success, failure } from "@/lib/response";
 import { supabase } from "@/lib/supabaseAdmin";
+import sql from "@/lib/db";
 import { validatePrescriptionLegality } from "@/lib/layer1/prescriptionValidator";
 import { runAllSafetyChecks } from "@/lib/layer1/drugSafetyEngine";
 import { updateConsultationStatus } from "@/lib/layer1/consultationStateMachine";
@@ -55,13 +56,41 @@ export async function POST(req) {
         }
 
         // ── Verify consultation exists ──
-        const { data: consultation, error: fetchErr } = await supabase
+        let consultation = null;
+        const { data: sbConsultation } = await supabase
             .from("consultations")
             .select("*")
             .eq("id", consultation_id)
             .single();
 
-        if (fetchErr || !consultation) {
+        if (sbConsultation) {
+            consultation = sbConsultation;
+        } else {
+            // Fallback to AWS RDS PostgreSQL appointments table (BUG-123 FIX)
+            try {
+                const aptRows = await sql`
+                    SELECT id, doctor_id, patient_id, status, care_episode_id, appointment_type
+                    FROM appointments
+                    WHERE id = ${consultation_id}::uuid
+                    LIMIT 1
+                `;
+                if (aptRows && aptRows.length > 0) {
+                    const apt = aptRows[0];
+                    consultation = {
+                        id: apt.id,
+                        doctor_id: apt.doctor_id,
+                        patient_id: apt.patient_id,
+                        case_status: apt.status === 'completed' ? 'COMPLETED' : 'IN_PROGRESS',
+                        care_episode_id: apt.care_episode_id,
+                        appointment_type: apt.appointment_type,
+                    };
+                }
+            } catch (rdsErr) {
+                console.warn("[consultation/manage] RDS appointment lookup note:", rdsErr.message);
+            }
+        }
+
+        if (!consultation) {
             return failure("Consultation not found", null, 404);
         }
 

@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabaseAdmin";
+import sql from "@/lib/db";
 import { success, failure } from "@/lib/response";
 import { corsHeaders } from "@/lib/cors";
 
@@ -11,36 +11,68 @@ export async function GET(req) {
     const { searchParams } = new URL(req.url);
     const page = parseInt(searchParams.get("page")) || 1;
     const limit = parseInt(searchParams.get("limit")) || 10;
-    const search = searchParams.get("search") || "";
+    const search = (searchParams.get("search") || "").trim();
     const status = searchParams.get("status") || "";
     const hospitalType = searchParams.get("type") || "";
     const offset = (page - 1) * limit;
 
-    let query = supabase
-      .from("hospital_details")
-      .select("*, users!inner(id, phone_number, profile_picture, role)", {
-        count: "exact",
-      })
-      .eq("users.role", "hospital")
-      .range(offset, offset + limit - 1)
-      .order("created_at", { ascending: false });
+    const conditions = [sql`u.role = 'hospital'`];
 
-    if (search) query = query.ilike("hospital_name", `%${search}%`);
-    if (status) query = query.eq("onboarding_status", status);
-    if (hospitalType) query = query.eq("hospital_type", hospitalType);
+    if (search) {
+      const p = `%${search}%`;
+      conditions.push(sql`(
+        h.hospital_name ILIKE ${p} OR 
+        h.contact_person ILIKE ${p} OR 
+        h.email ILIKE ${p} OR 
+        h.phone ILIKE ${p}
+      )`);
+    }
 
-    const { data, count, error } = await query;
-    if (error) throw error;
+    if (status) {
+      conditions.push(sql`h.onboarding_status = ${status}`);
+    }
+
+    if (hospitalType) {
+      conditions.push(sql`h.hospital_type = ${hospitalType}`);
+    }
+
+    const whereClause = conditions.reduce((acc, curr) => sql`${acc} AND ${curr}`);
+
+    const [countRes, data] = await Promise.all([
+      sql`
+        SELECT COUNT(*)::int as count
+        FROM hospital_details h
+        JOIN users u ON u.id = h.id
+        WHERE ${whereClause}
+      `,
+      sql`
+        SELECT 
+          h.*,
+          json_build_object(
+            'id', u.id,
+            'phone_number', u.phone_number,
+            'profile_picture', u.profile_picture,
+            'role', u.role
+          ) as users
+        FROM hospital_details h
+        JOIN users u ON u.id = h.id
+        WHERE ${whereClause}
+        ORDER BY h.created_at DESC
+        LIMIT ${limit} OFFSET ${offset}
+      `
+    ]);
+
+    const count = countRes[0]?.count || 0;
 
     return success(
       "Hospitals fetched successfully.",
       {
-        hospitals: data,
+        hospitals: data || [],
         pagination: {
           page,
           limit,
           total: count,
-          totalPages: Math.ceil(count / limit),
+          totalPages: Math.ceil(count / limit) || 1,
         },
       },
       200,

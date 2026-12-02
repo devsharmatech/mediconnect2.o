@@ -118,6 +118,7 @@ export default function CardioConnectHome() {
   const [timelineDate, setTimelineDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [timelineData, setTimelineData] = useState(null);
   const [isLoadingTimeline, setIsLoadingTimeline] = useState(false);
+  const [expandedSessionId, setExpandedSessionId] = useState(null);
 
   // Device Permissions & Data Sources State: 'granted' | 'denied' | 'restricted' | 'unavailable' | 'sync_pending'
   const [permissionsState, setPermissionsState] = useState("granted");
@@ -546,10 +547,15 @@ export default function CardioConnectHome() {
       const z = acc.z || 0;
       const magnitude = Math.sqrt(x * x + y * y + z * z);
       const now = Date.now();
-      if (magnitude > 12.2 && now - lastStepTime > 330) {
+      if (magnitude > 11.8 && now - lastStepTime > 320) {
         lastStepTime = now;
         setPedometerSteps((prev) => prev + 1);
-        setSessionSteps((prev) => prev + 1);
+        setSessionSteps((prev) => {
+          const next = prev + 1;
+          // Update step-derived distance (~0.75m/step) when GPS hasn't recorded higher distance (BUG-034)
+          setSessionDistanceKm((d) => Math.max(d, parseFloat((next * 0.00075).toFixed(3))));
+          return next;
+        });
       }
     };
 
@@ -587,10 +593,8 @@ export default function CardioConnectHome() {
             }
           }
 
-          // Strict Stationary & Desktop Wi-Fi Jitter Guard:
-          // If accuracy is weak (> 35m) or device speed says stationary (< 0.5 m/s), discard displacement
-          if (acc > 35 || (hasHardwareSpeed && speed < 0.5)) {
-            setCurrentSpeedKmH(0);
+          // If accuracy is too weak (> 65m), discard noisy GPS drift (BUG-037)
+          if (acc > 65) {
             return;
           }
 
@@ -1931,13 +1935,13 @@ export default function CardioConnectHome() {
               <button
                 type="button"
                 onClick={() => {
-                  setActiveModal(null);
-                  router.push("/heart-health-history");
+                  fetchTimelineData(timelineDate);
+                  setActiveModal("timeline");
                 }}
                 className="w-full py-2.5 bg-sky-50 hover:bg-sky-100 text-[#0067A1] border border-sky-200 font-semibold text-xs rounded-[5px] transition-colors cursor-pointer flex items-center justify-center gap-1.5"
               >
-                <FileText className="w-3.5 h-3.5" />
-                <span>View Reports</span>
+                <Clock className="w-3.5 h-3.5" />
+                <span>Training History</span>
               </button>
               <button
                 type="button"
@@ -1960,19 +1964,17 @@ export default function CardioConnectHome() {
             {/* Sticky Header */}
             <div className="px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100 flex items-center justify-between bg-white shrink-0 z-20">
               <div className="flex items-center gap-2">
-                {returnToModal && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveModal(returnToModal);
-                      setReturnToModal(null);
-                    }}
-                    className="p-1 -ml-1 text-slate-600 hover:text-slate-900 rounded-[5px] hover:bg-slate-100 transition-colors cursor-pointer mr-1"
-                    title="Back"
-                  >
-                    <ArrowLeft className="w-5 h-5" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveModal(returnToModal || "progress");
+                    setReturnToModal(null);
+                  }}
+                  className="p-1 -ml-1 text-slate-600 hover:text-slate-900 rounded-[5px] hover:bg-slate-100 transition-colors cursor-pointer mr-1"
+                  title="Back to My Progress"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
                 <div>
                   <span className="text-[10px] font-mono font-medium uppercase bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
                     Heart Health Spectrum
@@ -1983,12 +1985,8 @@ export default function CardioConnectHome() {
               <button
                 type="button"
                 onClick={() => {
-                  if (returnToModal) {
-                    setActiveModal(returnToModal);
-                    setReturnToModal(null);
-                  } else {
-                    setActiveModal(null);
-                  }
+                  setActiveModal(returnToModal || "progress");
+                  setReturnToModal(null);
                 }}
                 className="p-1.5 text-slate-500 hover:text-slate-800 rounded-[5px] hover:bg-slate-100 transition-colors cursor-pointer"
               >
@@ -2772,33 +2770,62 @@ export default function CardioConnectHome() {
                 {isLoadingTimeline ? (
                   <div className="p-6 text-center text-slate-500">Loading activity sessions...</div>
                 ) : timelineData?.session_records && timelineData.session_records.length > 0 ? (
-                  timelineData.session_records.map((sess, idx) => (
-                    <div
-                      key={sess.id || idx}
-                      className="p-3 bg-white border border-slate-200 rounded-[5px] flex items-center justify-between"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-[5px] bg-blue-50 text-[#0067A1] flex items-center justify-center">
-                          <Footprints className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <strong className="text-slate-900">Session {idx + 1}</strong>
-                            {sess.is_long_session && (
-                              <span className="text-[9px] bg-amber-100 text-amber-800 px-1.5 py-0.2 rounded font-semibold">
-                                Long session
-                              </span>
-                            )}
+                  timelineData.session_records.map((sess, idx) => {
+                    const sessionId = sess.id || idx;
+                    const isExpanded = expandedSessionId === sessionId;
+                    return (
+                      <div
+                        key={sessionId}
+                        className="bg-white border border-slate-200 rounded-[5px] overflow-hidden transition-all hover:border-[#0067A1]/40"
+                      >
+                        <div
+                          onClick={() => setExpandedSessionId(isExpanded ? null : sessionId)}
+                          className="p-3 flex items-center justify-between cursor-pointer select-none"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-[5px] bg-blue-50 text-[#0067A1] flex items-center justify-center">
+                              <Footprints className="w-4 h-4" />
+                            </div>
+                            <div>
+                              <div className="flex items-center gap-1.5">
+                                <strong className="text-slate-900">Session {idx + 1}</strong>
+                                {sess.is_long_session && (
+                                  <span className="text-[9px] bg-amber-100 text-amber-800 px-1.5 py-0.2 rounded font-semibold">
+                                    Long session
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[10px] text-slate-600">
+                                {sess.duration_minutes} min • {sess.steps ? `${sess.steps.toLocaleString()} steps` : "Manual time"}
+                                {sess.distance_km ? ` • ${sess.distance_km} km` : ""}
+                              </p>
+                            </div>
                           </div>
-                          <p className="text-[10px] text-slate-600">
-                            {sess.duration_minutes} min • {sess.steps ? `${sess.steps.toLocaleString()} steps` : "Manual time"}
-                            {sess.distance_km ? ` • ${sess.distance_km} km` : ""}
-                          </p>
+                          <ChevronRight className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isExpanded ? "rotate-90 text-[#0067A1]" : ""}`} />
                         </div>
+                        {isExpanded && (
+                          <div className="px-3 pb-3 pt-1 border-t border-slate-100 bg-slate-50/50 text-[11px] grid grid-cols-2 gap-2 text-slate-600 animate-in fade-in duration-150">
+                            <div>
+                              <span className="text-slate-400 block text-[10px]">Duration:</span>
+                              <span className="font-semibold text-slate-800">{sess.duration_minutes} minutes</span>
+                            </div>
+                            <div>
+                              <span className="text-slate-400 block text-[10px]">Steps Logged:</span>
+                              <span className="font-semibold text-slate-800">{sess.steps ? sess.steps.toLocaleString() : "None"}</span>
+                            </div>
+                            <div>
+                              <span className="text-slate-400 block text-[10px]">Distance Covered:</span>
+                              <span className="font-semibold text-slate-800">{sess.distance_km ? `${sess.distance_km} km` : "N/A"}</span>
+                            </div>
+                            <div>
+                              <span className="text-slate-400 block text-[10px]">Estimated Energy:</span>
+                              <span className="font-semibold text-slate-800">{sess.estimated_energy || "N/A"}</span>
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      <ChevronRight className="w-4 h-4 text-slate-400" />
-                    </div>
-                  ))
+                    );
+                  })
                 ) : (
                   <div className="p-6 text-center bg-slate-50 border border-slate-200 rounded-[5px] space-y-1.5">
                     <div className="w-10 h-10 rounded-[5px] bg-slate-200 text-slate-500 flex items-center justify-center mx-auto">

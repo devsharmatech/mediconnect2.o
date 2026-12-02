@@ -203,6 +203,10 @@ export default function PublicCheckoutPage() {
 
     // Place Order & Pay Handler
     const handlePlaceOrder = async () => {
+        if (typeof window !== "undefined" && !window.navigator.onLine) {
+            toast.error("You are offline. Please check your internet connection before proceeding.");
+            return;
+        }
         if (!userLoggedIn || !patientId) {
             setShowLoginModal(true);
             toast.error("Please login before payment");
@@ -468,12 +472,17 @@ export default function PublicCheckoutPage() {
                                             setShowLoginModal(true);
                                             return;
                                         }
-                                        if (s.n > 2 && (!address.full_address || !address.city || !address.pincode)) {
-                                            toast.error("Please enter address first");
-                                            return;
+                                        if (s.n > 2) {
+                                            const addrErr = validateAddressDetails(address);
+                                            if (addrErr) {
+                                                toast.error(addrErr);
+                                                goToStep(2);
+                                                return;
+                                            }
                                         }
                                         if (s.n > 3 && !allConsentsGiven) {
-                                            toast.error("Please grant consents first");
+                                            toast.error("Please grant mandatory medical consents first");
+                                            goToStep(3);
                                             return;
                                         }
                                         goToStep(s.n);

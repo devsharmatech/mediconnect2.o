@@ -136,9 +136,9 @@ const LoginModal = ({ isOpen, onClose, onSignupClick, initialUserType = 'patient
         setError('Please enter your email address');
         return;
       }
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
       if (!emailRegex.test(cleanEmail)) {
-        setError('Please enter a valid email address');
+        setError('Please enter a valid email address (e.g. name@example.com)');
         return;
       }
     }

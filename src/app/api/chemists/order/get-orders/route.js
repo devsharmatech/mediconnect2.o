@@ -23,8 +23,17 @@ export async function POST(req) {
     // If search provided
     let searchFilter = sql``;
     if (search && search.trim()) {
-      const s = `%${search.trim()}%`;
-      searchFilter = sql`AND (mo.unid::text ILIKE ${s} OR pd.full_name ILIKE ${s})`;
+      const cleanSearch = search.trim();
+      const s = `%${cleanSearch}%`;
+      const numOnly = cleanSearch.replace(/\D/g, "");
+      const numPattern = numOnly ? `%${numOnly}%` : s;
+      searchFilter = sql`AND (
+        mo.unid::text ILIKE ${s} OR 
+        mo.unid::text ILIKE ${numPattern} OR 
+        mo.id::text ILIKE ${s} OR 
+        pd.full_name ILIKE ${s} OR 
+        u.phone_number ILIKE ${s}
+      )`;
     }
 
     // If status filter provided

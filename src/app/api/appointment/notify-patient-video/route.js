@@ -33,13 +33,15 @@ export async function POST(req) {
     }
 
     const { patient_id, doctor_name } = rows[0];
-    const docName = doctor_name || "Doctor";
+    const rawDocName = doctor_name || "Doctor";
+    const cleanDocName = rawDocName.replace(/^(dr\.?\s*)+/i, "").trim();
+    const formattedDoctor = `Dr. ${cleanDocName || "Doctor"}`;
 
     // Send in-app notification to RDS and FCM push
     await sendPushAndInAppNotification({
       user_id: patient_id,
       title: "Consultation Started 📞",
-      message: `Dr. ${docName} has started the video consultation. Click here to join.`,
+      message: `${formattedDoctor} has started the video consultation. Click here to join.`,
       type: "video_call_started",
       metadata: { appointment_id },
     });

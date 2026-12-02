@@ -4,7 +4,8 @@
  */
 
 export function buildOnboardingSuccessEmail({ name = "Doctor", email = "", clinic_name = "" }) {
-  const displayName = name.startsWith("Dr.") ? name : `Dr. ${name}`;
+  const cleanName = String(name || "Doctor").replace(/^(dr\.?\s*)+/i, "").trim();
+  const displayName = `Dr. ${cleanName || "Doctor"}`;
   const date = new Date().toLocaleDateString("en-IN", {
     day: "numeric",
     month: "long",

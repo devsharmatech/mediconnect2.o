@@ -24,27 +24,26 @@ export async function GET(req) {
         // Count total - only show confirmed orders:
         // Exclude uncompleted/abandoned checkout drafts where payment is pending and status is pending
         let countRes;
-        if (status) {
+        if (status && status !== "all") {
             countRes = await sql`
                 SELECT COUNT(*)::int as count 
                 FROM lab_test_orders 
                 WHERE patient_id = ${patient_id} 
                   AND status = ${status}
-                  AND (payment_status = 'paid' OR status != 'pending')
             `;
         } else {
             countRes = await sql`
                 SELECT COUNT(*)::int as count 
                 FROM lab_test_orders 
                 WHERE patient_id = ${patient_id}
-                  AND (payment_status = 'paid' OR status != 'pending')
+                  AND status != 'abandoned'
             `;
         }
         const count = countRes[0]?.count || 0;
 
-        // Fetch orders - only confirmed/paid orders
+        // Fetch orders
         let orders;
-        if (status) {
+        if (status && status !== "all") {
             orders = await sql`
                 SELECT 
                     lto.*,
@@ -58,7 +57,6 @@ export async function GET(req) {
                 LEFT JOIN lab_details ld ON ld.id = lto.lab_id
                 WHERE lto.patient_id = ${patient_id} 
                   AND lto.status = ${status}
-                  AND (lto.payment_status = 'paid' OR lto.status != 'pending')
                 ORDER BY lto.created_at DESC
                 LIMIT ${limit} OFFSET ${offset}
             `;
@@ -75,7 +73,7 @@ export async function GET(req) {
                 FROM lab_test_orders lto
                 LEFT JOIN lab_details ld ON ld.id = lto.lab_id
                 WHERE lto.patient_id = ${patient_id}
-                  AND (lto.payment_status = 'paid' OR lto.status != 'pending')
+                  AND lto.status != 'abandoned'
                 ORDER BY lto.created_at DESC
                 LIMIT ${limit} OFFSET ${offset}
             `;

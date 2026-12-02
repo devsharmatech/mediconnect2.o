@@ -62,11 +62,17 @@ export default function DoctorDashboard() {
 
   const formatTimeString = (timeStr) => {
     if (!timeStr) return "";
-    const [h, m] = timeStr.split(":");
-    const d = new Date();
-    d.setHours(parseInt(h, 10));
-    d.setMinutes(parseInt(m, 10));
-    return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }).toLowerCase();
+    if (/(am|pm)/i.test(timeStr)) return timeStr.toUpperCase();
+    const parts = String(timeStr).split(":");
+    if (parts.length >= 2) {
+      let h = parseInt(parts[0], 10);
+      const m = parts[1].padStart(2, "0");
+      if (isNaN(h)) return timeStr;
+      const ampm = h >= 12 ? "PM" : "AM";
+      h = h % 12 || 12;
+      return `${h}:${m} ${ampm}`;
+    }
+    return timeStr;
   };
 
   const fetchDashboardData = async (userId) => {

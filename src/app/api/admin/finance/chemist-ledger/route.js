@@ -35,7 +35,7 @@ export async function GET(req) {
       LEFT JOIN patient_details p ON p.id = o.patient_id
       WHERE (${chemistId ? sql`o.chemist_id = ${chemistId}` : sql`1=1`})
         AND (${status ? sql`o.status = ${status}` : sql`1=1`})
-        AND (${searchPattern ? sql`(o.id::text ILIKE ${searchPattern} OR c.pharmacy_name ILIKE ${searchPattern} OR p.full_name ILIKE ${searchPattern})` : sql`1=1`});
+        AND (${searchPattern ? sql`(o.id::text ILIKE ${searchPattern} OR o.unid::text ILIKE ${searchPattern} OR c.pharmacy_name ILIKE ${searchPattern} OR c.owner_name ILIKE ${searchPattern} OR p.full_name ILIKE ${searchPattern})` : sql`1=1`});
     `;
 
     const total = countRow?.total || 0;
@@ -66,7 +66,7 @@ export async function GET(req) {
       LEFT JOIN patient_details p ON p.id = o.patient_id
       WHERE (${chemistId ? sql`o.chemist_id = ${chemistId}` : sql`1=1`})
         AND (${status ? sql`o.status = ${status}` : sql`1=1`})
-        AND (${searchPattern ? sql`(o.id::text ILIKE ${searchPattern} OR c.pharmacy_name ILIKE ${searchPattern} OR p.full_name ILIKE ${searchPattern})` : sql`1=1`})
+        AND (${searchPattern ? sql`(o.id::text ILIKE ${searchPattern} OR o.unid::text ILIKE ${searchPattern} OR c.pharmacy_name ILIKE ${searchPattern} OR c.owner_name ILIKE ${searchPattern} OR p.full_name ILIKE ${searchPattern})` : sql`1=1`})
       ORDER BY o.created_at DESC
       LIMIT ${limit} OFFSET ${offset};
     `;

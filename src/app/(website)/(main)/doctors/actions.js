@@ -113,13 +113,34 @@ export async function getDoctorsAction({
       };
     }
 
-    let filteredDetails = activeDoctorRows.map((row) => ({
-      ...row,
-      // Ensure clean passport photo URL if stringified
-      passport_photo: Array.isArray(row.passport_photo)
-        ? row.passport_photo
-        : (row.passport_photo ? [row.passport_photo] : (row.profile_picture ? [row.profile_picture] : []))
-    }));
+    let filteredDetails = activeDoctorRows.map((row) => {
+      let passportUrl = null;
+      const passportPhoto = row.passport_photo;
+      if (passportPhoto) {
+        if (Array.isArray(passportPhoto) && passportPhoto.length > 0) {
+          passportUrl = String(passportPhoto[0]).replace(/::text$/, "").replace(/^['"]|['"]$/g, "");
+        } else if (typeof passportPhoto === "string") {
+          try {
+            const parsed = JSON.parse(passportPhoto);
+            if (Array.isArray(parsed) && parsed.length > 0) passportUrl = String(parsed[0]).replace(/::text$/, "").replace(/^['"]|['"]$/g, "");
+            else if (typeof parsed === "string") passportUrl = String(parsed).replace(/::text$/, "").replace(/^['"]|['"]$/g, "");
+          } catch {
+            if (passportPhoto && passportPhoto !== "[]") passportUrl = passportPhoto.replace(/::text$/, "").replace(/^['"]|['"]$/g, "");
+          }
+        }
+      }
+
+      let cleanUserPic = row.profile_picture ? String(row.profile_picture).replace(/::text$/, "").replace(/^['"]|['"]$/g, "") : null;
+      const isRealUserPic = cleanUserPic && !cleanUserPic.includes("ui-avatars.com") && cleanUserPic.startsWith("http");
+      const isRealPassport = passportUrl && !passportUrl.includes("ui-avatars.com") && passportUrl.startsWith("http");
+      const resolvedPhoto = isRealUserPic ? cleanUserPic : (isRealPassport ? passportUrl : (cleanUserPic || null));
+
+      return {
+        ...row,
+        profile_picture: resolvedPhoto,
+        passport_photo: resolvedPhoto ? [resolvedPhoto] : [],
+      };
+    });
 
     // Specialization filter
     if (specialization && specialization !== "All Specialties" && specialization !== "all") {
@@ -395,11 +416,7 @@ export async function getDoctorsAction({
         email: details.email,
         role: details.role,
         status: details.status,
-        profile_picture: (details.profile_picture && !details.profile_picture.includes("ui-avatars.com"))
-          ? details.profile_picture
-          : (Array.isArray(details.passport_photo) && details.passport_photo.length > 0
-            ? details.passport_photo[0]
-            : (details.passport_photo || details.profile_picture)),
+        profile_picture: details.profile_picture || (Array.isArray(details.passport_photo) && details.passport_photo[0]) || null,
         created_at: details.created_at,
         doctor_details: details,
         distanceKm: details.distanceKm,

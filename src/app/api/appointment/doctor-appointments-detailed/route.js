@@ -9,7 +9,13 @@ export async function OPTIONS() {
 
 export async function POST(req) {
   try {
-    const { doctor_id, date_filter = "today", page = 1 } = await req.json();
+    const { 
+      doctor_id, 
+      date_filter = "today", 
+      status_filter = "all",
+      type_filter = "all",
+      page = 1 
+    } = await req.json();
 
     if (!doctor_id) {
       return failure("doctor_id is required.", null, 400, { headers: corsHeaders });
@@ -77,11 +83,35 @@ export async function POST(req) {
     } else if (date_filter === "tomorrow") {
       dateCondition = sql`AND a.appointment_date = ((NOW() AT TIME ZONE 'Asia/Kolkata')::date + INTERVAL '1 day')`;
     } else if (date_filter === "this_week") {
-      dateCondition = sql`AND a.appointment_date >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date AND a.appointment_date <= ((NOW() AT TIME ZONE 'Asia/Kolkata')::date + INTERVAL '6 days')`;
+      dateCondition = sql`AND a.appointment_date >= date_trunc('week', (NOW() AT TIME ZONE 'Asia/Kolkata'))::date AND a.appointment_date <= (date_trunc('week', (NOW() AT TIME ZONE 'Asia/Kolkata')) + INTERVAL '6 days')::date`;
     } else if (date_filter === "next_week") {
-      dateCondition = sql`AND a.appointment_date >= ((NOW() AT TIME ZONE 'Asia/Kolkata')::date + INTERVAL '7 days') AND a.appointment_date <= ((NOW() AT TIME ZONE 'Asia/Kolkata')::date + INTERVAL '13 days')`;
+      dateCondition = sql`AND a.appointment_date >= (date_trunc('week', (NOW() AT TIME ZONE 'Asia/Kolkata')) + INTERVAL '7 days')::date AND a.appointment_date <= (date_trunc('week', (NOW() AT TIME ZONE 'Asia/Kolkata')) + INTERVAL '13 days')::date`;
+    } else if (date_filter === "this_month") {
+      dateCondition = sql`AND a.appointment_date >= date_trunc('month', (NOW() AT TIME ZONE 'Asia/Kolkata'))::date AND a.appointment_date <= (date_trunc('month', (NOW() AT TIME ZONE 'Asia/Kolkata')) + INTERVAL '1 month - 1 day')::date`;
     } else if (date_filter && date_filter !== "all") {
       dateCondition = sql`AND a.appointment_date = ${date_filter}::date`;
+    }
+
+    // Build status filter fragment (exclude freezed/abandoned appointments from normal list - BUG-112)
+    let statusCondition = sql`AND a.status != 'freezed'`;
+    if (status_filter && status_filter !== "all") {
+      if (status_filter === "completed") {
+        statusCondition = sql`AND (a.status = 'completed' OR EXISTS (SELECT 1 FROM prescriptions pr WHERE pr.appointment_id = a.id AND (pr.is_draft IS NULL OR pr.is_draft = false)))`;
+      } else {
+        statusCondition = sql`AND a.status = ${status_filter}`;
+      }
+    }
+
+    // Build appointment type filter fragment (BUG-111 & BUG-113)
+    let typeCondition = sql``;
+    if (type_filter && type_filter !== "all") {
+      if (type_filter === "video") {
+        typeCondition = sql`AND (a.appointment_type IN ('video', 'video_call', 'video_consultation', 'instant', 'instant_call', 'teleconsultation', 'telemedicine') OR a.appointment_type IS NULL)`;
+      } else if (type_filter === "clinic") {
+        typeCondition = sql`AND a.appointment_type IN ('clinic', 'clinic_visit', 'in_person')`;
+      } else if (type_filter === "home") {
+        typeCondition = sql`AND a.appointment_type IN ('home', 'home_visit')`;
+      }
     }
 
     const rows = await sql`
@@ -150,6 +180,8 @@ export async function POST(req) {
       LEFT JOIN care_episodes ce ON ce.id = a.care_episode_id
       WHERE a.doctor_id = ${doctor_id}
         ${dateCondition}
+        ${statusCondition}
+        ${typeCondition}
       ORDER BY 
         CASE 
           WHEN a.appointment_date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date THEN 0

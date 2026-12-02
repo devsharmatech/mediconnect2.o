@@ -127,7 +127,7 @@ export async function anonymizePatientAccount(userId, reason = "USER_REQUEST") {
           date_of_birth = '1970-01-01',
           emergency_contact = NULL,
           blood_group = NULL,
-          gender = 'other',
+          gender = NULL,
           updated_at = NOW()
       WHERE id = ${userId}
     `;
@@ -144,7 +144,7 @@ export async function anonymizePatientAccount(userId, reason = "USER_REQUEST") {
       date_of_birth: "1970-01-01",
       emergency_contact: null,
       blood_group: null,
-      gender: "other",
+      gender: null,
       updated_at: nowIso,
     })
     .eq("id", userId);

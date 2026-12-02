@@ -148,9 +148,10 @@ export async function POST(req) {
       );
     }
 
-    if (!stopped_early && finalMeters < MIN_WALK_METERS) {
+    // Allow recording completed 6MWT even with 0m GPS movement (e.g., indoor/treadmill/desktop) (BUG-038)
+    if (finalMeters < 0) {
       return failure(
-        "Walking test distance must be at least 5 meters.",
+        "Walking test distance cannot be negative.",
         "invalid_distance",
         400,
         { headers: corsHeaders }

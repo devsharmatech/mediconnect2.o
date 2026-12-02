@@ -323,13 +323,26 @@ export default function LungSnapshotModal({
             </div>
 
             {/* 2. PEAK EXPIRATORY FLOW */}
-            <div className="p-3 rounded-md bg-slate-50 border border-slate-200 flex flex-col justify-between">
+            <div className={`p-3 rounded-md border flex flex-col justify-between ${
+              (peakFlow < 350 || peakFlow > 550) 
+                ? 'bg-amber-50/60 border-amber-200' 
+                : 'bg-slate-50 border-slate-200'
+            }`}>
               <div>
-                <p className="text-[10px] font-medium uppercase tracking-wider text-slate-500 truncate">
-                  PEAK FLOW
-                </p>
+                <div className="flex items-center justify-between">
+                  <p className="text-[10px] font-medium uppercase tracking-wider text-slate-500 truncate">
+                    PEAK FLOW
+                  </p>
+                  {(peakFlow < 350 || peakFlow > 550) && (
+                    <span className="text-[9px] font-semibold text-amber-700 bg-amber-100 px-1 py-0.5 rounded">
+                      {peakFlow > 550 ? 'Above Range' : 'Below Range'}
+                    </span>
+                  )}
+                </div>
                 <div className="flex items-baseline gap-1 mt-0.5">
-                  <span className="text-2xl sm:text-3xl font-semibold font-mono text-[#0067A1]">
+                  <span className={`text-2xl sm:text-3xl font-semibold font-mono ${
+                    (peakFlow < 350 || peakFlow > 550) ? 'text-amber-800' : 'text-[#0067A1]'
+                  }`}>
                     {peakFlow}
                   </span>
                   <span className="text-xs text-slate-500 font-normal">L/min</span>
@@ -337,7 +350,9 @@ export default function LungSnapshotModal({
               </div>
               <div className="mt-2 pt-1.5 border-t border-slate-200 text-[10px] text-slate-600 flex items-center justify-between">
                 <span>Ref Range:</span>
-                <span className="font-semibold text-slate-800">350–550</span>
+                <span className={`font-semibold ${(peakFlow < 350 || peakFlow > 550) ? 'text-amber-800' : 'text-slate-800'}`}>
+                  350–550 {(peakFlow < 350 || peakFlow > 550) ? '(Out of Range)' : '(Normal)'}
+                </span>
               </div>
             </div>
 

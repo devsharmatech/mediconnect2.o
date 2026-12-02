@@ -162,7 +162,7 @@ export default function CAProfitGstPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
         <div>
           <div className="flex items-center gap-2.5">
-            <div className="p-2.5 rounded-xl bg-gradient-to-tr from-[#0067A1] to-[#008de4] text-white shadow-md shadow-sky-500/10">
+            <div className="p-2.5 rounded-xl bg-[#0067A1] text-white shadow-md shadow-sky-500/10">
               <Receipt className="w-5 h-5" />
             </div>
             <div>
@@ -252,7 +252,7 @@ export default function CAProfitGstPage() {
       {/* ── TOP KPI METRIC CARDS ───────────────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Platform Profit */}
-        <div className="bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-transparent dark:from-emerald-950/30 dark:border-emerald-800/60 border border-emerald-200 rounded-xl p-4.5 shadow-xs">
+        <div className="bg-emerald-50 dark:bg-emerald-950/20 dark:border-emerald-800/60 border border-emerald-200 rounded-xl p-4.5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider">
               Total Platform Profit
@@ -270,7 +270,7 @@ export default function CAProfitGstPage() {
         </div>
 
         {/* GST Output Liability */}
-        <div className="bg-gradient-to-br from-indigo-500/10 via-indigo-500/5 to-transparent dark:from-indigo-950/30 dark:border-indigo-800/60 border border-indigo-200 rounded-xl p-4.5 shadow-xs">
+        <div className="bg-indigo-50 dark:bg-indigo-950/20 dark:border-indigo-800/60 border border-indigo-200 rounded-xl p-4.5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-indigo-800 dark:text-indigo-300 uppercase tracking-wider">
               GST Output Liability (18%)
@@ -292,7 +292,7 @@ export default function CAProfitGstPage() {
         </div>
 
         {/* Gross GMV Facilitated */}
-        <div className="bg-gradient-to-br from-sky-500/10 via-sky-500/5 to-transparent dark:from-sky-950/30 dark:border-sky-800/60 border border-sky-200 rounded-xl p-4.5 shadow-xs">
+        <div className="bg-sky-50 dark:bg-sky-950/20 dark:border-sky-800/60 border border-sky-200 rounded-xl p-4.5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-sky-800 dark:text-sky-300 uppercase tracking-wider">
               Gross Platform GMV
@@ -310,7 +310,7 @@ export default function CAProfitGstPage() {
         </div>
 
         {/* TDS Withheld */}
-        <div className="bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent dark:from-amber-950/30 dark:border-amber-800/60 border border-amber-200 rounded-xl p-4.5 shadow-xs">
+        <div className="bg-amber-50 dark:bg-amber-950/20 dark:border-amber-800/60 border border-amber-200 rounded-xl p-4.5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-amber-800 dark:text-amber-300 uppercase tracking-wider">
               Total TDS Withheld
@@ -343,44 +343,44 @@ export default function CAProfitGstPage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 text-xs">
-          <div className="bg-slate-50 dark:bg-gray-750 p-3 rounded-lg border border-slate-100 dark:border-gray-700">
-            <span className="text-gray-500 block mb-1">GSTR-1 Taxable Turnover:</span>
+          <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-lg border border-slate-100 dark:border-gray-700">
+            <span className="text-slate-600 dark:text-slate-300 block mb-1 font-medium">GSTR-1 Taxable Turnover:</span>
             <span className="text-base font-bold font-mono text-gray-900 dark:text-white">
               {formatCurrency(caTax.taxable_turnover)}
             </span>
-            <span className="text-[10px] text-gray-400 block mt-0.5">Doctor Intermediation</span>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">Doctor Intermediation</span>
           </div>
 
-          <div className="bg-slate-50 dark:bg-gray-750 p-3 rounded-lg border border-slate-100 dark:border-gray-700">
-            <span className="text-gray-500 block mb-1">Exempt Healthcare/Retail:</span>
+          <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-lg border border-slate-100 dark:border-gray-700">
+            <span className="text-slate-600 dark:text-slate-300 block mb-1 font-medium">Exempt Healthcare/Retail:</span>
             <span className="text-base font-bold font-mono text-emerald-700 dark:text-emerald-400">
               {formatCurrency(caTax.exempt_turnover ?? kpis.total_exempt_turnover)}
             </span>
-            <span className="text-[10px] text-gray-400 block mt-0.5">SAC 9993 & Retail Supply</span>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">SAC 9993 & Retail Supply</span>
           </div>
 
-          <div className="bg-slate-50 dark:bg-gray-750 p-3 rounded-lg border border-slate-100 dark:border-gray-700">
-            <span className="text-gray-500 block mb-1">Central Tax (CGST @ 9%):</span>
+          <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-lg border border-slate-100 dark:border-gray-700">
+            <span className="text-slate-600 dark:text-slate-300 block mb-1 font-medium">Central Tax (CGST @ 9%):</span>
             <span className="text-base font-bold font-mono text-indigo-600 dark:text-indigo-400">
               {formatCurrency(caTax.cgst_amount)}
             </span>
-            <span className="text-[10px] text-gray-400 block mt-0.5">On Taxable Turnover</span>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">On Taxable Turnover</span>
           </div>
 
-          <div className="bg-slate-50 dark:bg-gray-750 p-3 rounded-lg border border-slate-100 dark:border-gray-700">
-            <span className="text-gray-500 block mb-1">State Tax (SGST @ 9%):</span>
+          <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-lg border border-slate-100 dark:border-gray-700">
+            <span className="text-slate-600 dark:text-slate-300 block mb-1 font-medium">State Tax (SGST @ 9%):</span>
             <span className="text-base font-bold font-mono text-indigo-600 dark:text-indigo-400">
               {formatCurrency(caTax.sgst_amount)}
             </span>
-            <span className="text-[10px] text-gray-400 block mt-0.5">On Taxable Turnover</span>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">On Taxable Turnover</span>
           </div>
 
-          <div className="bg-slate-50 dark:bg-gray-750 p-3 rounded-lg border border-slate-100 dark:border-gray-700">
-            <span className="text-gray-500 block mb-1">Total Output GST Payable:</span>
+          <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-lg border border-slate-100 dark:border-gray-700">
+            <span className="text-slate-600 dark:text-slate-300 block mb-1 font-medium">Total Output GST Payable:</span>
             <span className="text-base font-bold font-mono text-emerald-600 dark:text-emerald-400">
               {formatCurrency(caTax.total_output_gst)}
             </span>
-            <span className="text-[10px] text-gray-400 block mt-0.5">GSTR-3B Table 3.1</span>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">GSTR-3B Table 3.1</span>
           </div>
         </div>
 

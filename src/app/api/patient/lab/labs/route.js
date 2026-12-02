@@ -15,19 +15,17 @@ export async function GET(req) {
         const limit = parseInt(searchParams.get("limit")) || 24;
         const search = (searchParams.get("search") || "").trim();
         const category_id = (searchParams.get("category_id") || "").trim() || null;
-        const city = (searchParams.get("city") || "").trim();
-        const area = (searchParams.get("area") || "").trim();
+        const locationInput = (searchParams.get("location") || searchParams.get("city") || searchParams.get("area") || "").trim();
         const home_collection = searchParams.get("home_collection") === "true";
         const offset = (page - 1) * limit;
 
-        const cityPattern = city ? `%${city}%` : null;
-        const areaPattern = area ? `%${area}%` : null;
+        const locPattern = locationInput ? `%${locationInput}%` : null;
         const searchPattern = search ? `%${search}%` : null;
         const searchWords = search ? search.split(/\s+/).filter(w => w.length >= 2) : [];
         const searchWordPatterns = searchWords.length > 1 ? searchWords.map(w => `%${w}%`) : null;
 
         // Expand medical synonyms (e.g. Sugar -> Glucose, LFT -> Liver, CBC -> Complete Blood Count)
-        const terms = search ? expandLabSearchTerms(search) : [];
+        const terms = search ? Array.from(new Set([search.toLowerCase(), ...expandLabSearchTerms(search)])) : [];
         const likeConditions = terms.length > 0 ? terms.map((t) => `%${t}%`) : null;
 
         // Count total matching labs in AWS RDS
@@ -36,8 +34,7 @@ export async function GET(req) {
             FROM lab_details ld
             LEFT JOIN users u ON u.id = ld.id
             WHERE ld.onboarding_status = 'approved'
-              ${cityPattern ? sql`AND ld.address ILIKE ${cityPattern}` : sql``}
-              ${areaPattern ? sql`AND ld.address ILIKE ${areaPattern}` : sql``}
+              ${locPattern ? sql`AND (ld.address ILIKE ${locPattern} OR ld.lab_name ILIKE ${locPattern})` : sql``}
               ${home_collection ? sql`AND ld.accepts_home_collection = true` : sql``}
               ${likeConditions ? sql`
                 AND (
@@ -161,8 +158,7 @@ export async function GET(req) {
             FROM lab_details ld
             LEFT JOIN users u ON u.id = ld.id
             WHERE ld.onboarding_status = 'approved'
-              ${cityPattern ? sql`AND ld.address ILIKE ${cityPattern}` : sql``}
-              ${areaPattern ? sql`AND ld.address ILIKE ${areaPattern}` : sql``}
+              ${locPattern ? sql`AND (ld.address ILIKE ${locPattern} OR ld.lab_name ILIKE ${locPattern})` : sql``}
               ${home_collection ? sql`AND ld.accepts_home_collection = true` : sql``}
               ${likeConditions ? sql`
                 AND (
@@ -212,8 +208,7 @@ export async function GET(req) {
             query: {
                 search,
                 category_id,
-                city,
-                area,
+                location: locationInput,
                 home_collection,
             }
         }, 200, { headers: corsHeaders });

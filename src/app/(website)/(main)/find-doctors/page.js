@@ -422,15 +422,23 @@ export default function FindDoctorsPage() {
           })
           .map((doc) => {
             const d = doc.doctor_details || {};
-            const rawFee = d.clinic_consultation_fee || d.video_consultation_fee || d.home_visit_fee;
+            const rawFee = d.video_consultation_fee || d.clinic_consultation_fee || d.consultation_fee || d.home_visit_fee;
             const fee = typeof rawFee === "number" ? rawFee : rawFee ? Number(rawFee) : NaN;
             let profileImage = "";
             if (doc.profile_picture && !doc.profile_picture.includes("ui-avatars.com")) {
               profileImage = doc.profile_picture;
             } else if (d.passport_photo) {
-              profileImage = Array.isArray(d.passport_photo) 
-                ? d.passport_photo[0] 
-                : d.passport_photo;
+              if (Array.isArray(d.passport_photo) && d.passport_photo.length > 0) {
+                profileImage = d.passport_photo[0];
+              } else if (typeof d.passport_photo === "string") {
+                try {
+                  const parsed = JSON.parse(d.passport_photo);
+                  if (Array.isArray(parsed) && parsed.length > 0) profileImage = parsed[0];
+                  else if (typeof parsed === "string") profileImage = parsed;
+                } catch {
+                  profileImage = d.passport_photo;
+                }
+              }
             } else if (doc.profile_picture) {
               profileImage = doc.profile_picture;
             }

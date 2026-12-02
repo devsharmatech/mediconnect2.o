@@ -40,12 +40,21 @@ export async function GET(req) {
     let totalFiltered = 0;
 
     if (search && status) {
+      const pattern = `%${search}%`;
       const countRes = await sql`
         SELECT COUNT(*)::int as count
         FROM lab_details ld
         JOIN users u ON u.id = ld.id
         WHERE ld.onboarding_status = ${status}
-          AND ld.lab_name ILIKE ${'%' + search + '%'}
+          AND (
+            ld.lab_name ILIKE ${pattern} OR
+            ld.owner_name ILIKE ${pattern} OR
+            ld.email ILIKE ${pattern} OR
+            ld.phone_number ILIKE ${pattern} OR
+            ld.address ILIKE ${pattern} OR
+            ld.license_number ILIKE ${pattern} OR
+            u.phone_number ILIKE ${pattern}
+          )
       `;
       totalFiltered = countRes[0]?.count || 0;
 
@@ -61,16 +70,36 @@ export async function GET(req) {
         FROM lab_details ld
         JOIN users u ON u.id = ld.id
         WHERE ld.onboarding_status = ${status}
-          AND ld.lab_name ILIKE ${'%' + search + '%'}
+          AND (
+            ld.lab_name ILIKE ${pattern} OR
+            ld.owner_name ILIKE ${pattern} OR
+            ld.email ILIKE ${pattern} OR
+            ld.phone_number ILIKE ${pattern} OR
+            ld.address ILIKE ${pattern} OR
+            ld.license_number ILIKE ${pattern} OR
+            u.phone_number ILIKE ${pattern}
+          )
         ORDER BY ld.created_at DESC
         LIMIT ${limit} OFFSET ${offset}
       `;
     } else if (search) {
+      const pattern = `%${search}%`;
       const countRes = await sql`
         SELECT COUNT(*)::int as count
         FROM lab_details ld
         JOIN users u ON u.id = ld.id
-        WHERE ld.lab_name ILIKE ${'%' + search + '%'}
+        WHERE (
+          ld.lab_name ILIKE ${pattern} OR
+          ld.owner_name ILIKE ${pattern} OR
+          ld.email ILIKE ${pattern} OR
+          ld.phone_number ILIKE ${pattern} OR
+          ld.address ILIKE ${pattern} OR
+          ld.license_number ILIKE ${pattern} OR
+          u.phone_number ILIKE ${pattern} OR
+          u.email ILIKE ${pattern} OR
+          u.name ILIKE ${pattern}
+        )
+        AND (u.status::text != 'deleted' AND u.status::text != '-1')
       `;
       totalFiltered = countRes[0]?.count || 0;
 
@@ -85,7 +114,18 @@ export async function GET(req) {
           ) as users
         FROM lab_details ld
         JOIN users u ON u.id = ld.id
-        WHERE ld.lab_name ILIKE ${'%' + search + '%'}
+        WHERE (
+          ld.lab_name ILIKE ${pattern} OR
+          ld.owner_name ILIKE ${pattern} OR
+          ld.email ILIKE ${pattern} OR
+          ld.phone_number ILIKE ${pattern} OR
+          ld.address ILIKE ${pattern} OR
+          ld.license_number ILIKE ${pattern} OR
+          u.phone_number ILIKE ${pattern} OR
+          u.email ILIKE ${pattern} OR
+          u.name ILIKE ${pattern}
+        )
+        AND (u.status::text != 'deleted' AND u.status::text != '-1')
         ORDER BY ld.created_at DESC
         LIMIT ${limit} OFFSET ${offset}
       `;

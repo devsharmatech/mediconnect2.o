@@ -1,7 +1,9 @@
-import { supabase } from "@/lib/supabaseAdmin";
+import sql from "@/lib/db";
 import { corsHeaders } from "@/lib/cors";
 import { sendOTPViaGateway } from "@/lib/sms";
 import { respondMobileSuccess, respondMobileFailure } from "@/lib/mobileApiGuard";
+
+export const dynamic = "force-dynamic";
 
 export async function OPTIONS() {
   return new Response("OK", { headers: corsHeaders });
@@ -9,87 +11,132 @@ export async function OPTIONS() {
 
 export async function POST(req) {
   try {
-    const body = await req.json();
+    const body = await req.json().catch(() => ({}));
     const { phone_number, full_name, email, gender, date_of_birth, address } = body;
 
     if (!phone_number || !full_name) {
       return respondMobileFailure("Phone number and full name are required.", null, 400);
     }
 
-    const phoneRegex = /^[0-9]{10,15}$/;
-    if (!phoneRegex.test(phone_number)) {
-      return respondMobileFailure("Invalid phone number format.", null, 400);
+    // 1. Full Name Validation (BUG-040, BUG-041, BUG-042)
+    const cleanFullName = String(full_name).trim();
+    if (!cleanFullName) {
+      return respondMobileFailure("Full name is required and cannot be blank.", null, 400);
+    }
+    if (cleanFullName.length < 2) {
+      return respondMobileFailure("Full name must be at least 2 characters long.", null, 400);
+    }
+    if (!/^[a-zA-Z\s.'-]+$/.test(cleanFullName)) {
+      return respondMobileFailure("Full name should only contain letters and spaces.", null, 400);
     }
 
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return respondMobileFailure("Invalid email format.", null, 400);
+    // 2. Phone Number Validation
+    const digitsOnly = String(phone_number).replace(/\D/g, "");
+    let cleanPhone = digitsOnly;
+    if (digitsOnly.length === 12 && digitsOnly.startsWith("91")) {
+      cleanPhone = digitsOnly.slice(2);
+    }
+    if (cleanPhone.length !== 10 || !/^[6-9]\d{9}$/.test(cleanPhone)) {
+      return respondMobileFailure("Please enter a valid 10-digit mobile number.", null, 400);
     }
 
-    const { data: phoneExists, error: phoneError } = await supabase
-      .from("users")
-      .select("id")
-      .eq("phone_number", phone_number)
-      .eq("role", "patient")
-      .maybeSingle();
-
-    if (phoneError) throw phoneError;
-    if (phoneExists) {
-      return respondMobileFailure("Phone number already registered.", null, 409);
+    // 3. Email Validation (BUG-043, BUG-048)
+    const cleanEmail = email ? String(email).trim().toLowerCase() : null;
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return respondMobileFailure("Invalid email format. Please enter a valid email address.", null, 400);
     }
 
-    if (email) {
-      const { data: emailExists, error: emailError } = await supabase
-        .from("patient_details")
-        .select("id")
-        .eq("email", email)
-        .maybeSingle();
+    // 4. Date of Birth Validation (BUG-009, BUG-049)
+    let cleanDob = null;
+    if (date_of_birth) {
+      const parsedDob = new Date(date_of_birth);
+      if (isNaN(parsedDob.getTime())) {
+        return respondMobileFailure("Invalid date of birth format.", null, 400);
+      }
+      if (parsedDob > new Date()) {
+        return respondMobileFailure("Date of birth cannot be in the future.", null, 400);
+      }
+      cleanDob = date_of_birth;
+    }
 
-      if (emailError) throw emailError;
-      if (emailExists) {
-        return respondMobileFailure("Email already registered.", null, 409);
+    // 5. Address Validation (BUG-050, BUG-051)
+    const cleanAddress = address !== undefined && address !== null ? String(address).trim() : null;
+    if (cleanAddress !== null) {
+      if (cleanAddress.length === 0) {
+        return respondMobileFailure("Address cannot be blank.", null, 400);
+      }
+      if (cleanAddress.length < 5 || !/[a-zA-Z]/.test(cleanAddress)) {
+        return respondMobileFailure("Please enter a valid residential address with at least 5 characters.", null, 400);
       }
     }
 
-    const { data: user, error: userError } = await supabase
-      .from("users")
-      .insert([
-        {
-          phone_number,
-          role: "patient",
-          is_verified: false,
-          created_at: new Date(),
-        },
-      ])
-      .select()
-      .single();
+    // 6. Check existing verified user in AWS RDS
+    const existingUsers = await sql`
+      SELECT id, role, phone_number, is_verified
+      FROM users
+      WHERE phone_number LIKE ${'%' + cleanPhone + '%'}
+        AND is_verified = true
+        AND (status IS NULL OR status != 0)
+        AND phone_number NOT LIKE 'ANONYMIZED_%'
+      LIMIT 1
+    `;
 
-    if (userError) throw userError;
-
-    const { error: detailsError } = await supabase.from("patient_details").insert([
-      {
-        id: user.id,
-        full_name,
-        email: email || null,
-        gender: gender || null,
-        date_of_birth: date_of_birth || null,
-        address: address || null,
-      },
-    ]);
-
-    if (detailsError) {
-      await supabase.from("users").delete().eq("id", user.id);
-      throw detailsError;
+    if (existingUsers.length > 0) {
+      return respondMobileFailure("Phone number already registered. Please log in using OTP.", null, 409);
     }
 
-    // Send real OTP via gateway
-    await sendOTPViaGateway(user.id, phone_number, 'patient');
+    if (cleanEmail) {
+      const existingEmails = await sql`
+        SELECT pd.id
+        FROM patient_details pd
+        JOIN users u ON u.id = pd.id
+        WHERE LOWER(pd.email) = ${cleanEmail}
+          AND u.is_verified = true
+          AND (u.status IS NULL OR u.status != 0)
+          AND u.phone_number NOT LIKE 'ANONYMIZED_%'
+        LIMIT 1
+      `;
+      if (existingEmails.length > 0) {
+        return respondMobileFailure("Email already registered. Please log in using OTP.", null, 409);
+      }
+    }
+
+    // 7. Cleanup unverified stale records for this number
+    await sql`DELETE FROM patient_details WHERE id IN (SELECT id FROM users WHERE phone_number LIKE ${'%' + cleanPhone + '%'} AND is_verified = false)`.catch(() => {});
+    await sql`DELETE FROM users WHERE phone_number LIKE ${'%' + cleanPhone + '%'} AND is_verified = false`.catch(() => {});
+
+    // 8. Insert new unverified user in AWS RDS
+    const formattedPhone = `+91${cleanPhone}`;
+    const [newUser] = await sql`
+      INSERT INTO users (phone_number, role, is_verified, created_at, updated_at)
+      VALUES (${formattedPhone}, 'patient', false, NOW(), NOW())
+      RETURNING id, phone_number, role
+    `;
+
+    // 9. Insert patient details in AWS RDS
+    await sql`
+      INSERT INTO patient_details (id, full_name, email, gender, date_of_birth, address, created_at, updated_at)
+      VALUES (
+        ${newUser.id},
+        ${cleanFullName},
+        ${cleanEmail},
+        ${gender ? String(gender).toLowerCase() : null},
+        ${cleanDob},
+        ${cleanAddress},
+        NOW(),
+        NOW()
+      )
+    `;
+
+    // 10. Send real OTP via gateway
+    await sendOTPViaGateway(newUser.id, formattedPhone, 'patient');
 
     return respondMobileSuccess(
       "Registration successful. OTP sent for verification.",
       {
-        user_id: user.id,
-        phone_number: user.phone_number,
-        role: user.role,
+        user_id: newUser.id,
+        phone_number: newUser.phone_number,
+        role: newUser.role,
       },
       201
     );

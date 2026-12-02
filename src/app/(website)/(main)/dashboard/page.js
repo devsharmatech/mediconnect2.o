@@ -168,6 +168,7 @@ const Dashboard = () => {
         const now = new Date();
         const filtered = list.filter((a) => {
           if (["rejected", "cancelled", "completed", "expired"].includes(String(a.status).toLowerCase())) return false;
+          if (a.has_prescription || a.prescription_id) return false;
           if (!a.appointment_date || !a.appointment_time) return true;
 
           // If extended_until is in the future, keep visible
@@ -204,12 +205,36 @@ const Dashboard = () => {
     } catch { /* silent */ }
   };
 
+  const getActionKey = (data) =>
+    `${data?.next_action || ""}_${data?.appointment_id || data?.consultation_id || "global"}`;
+
+  const dismissNextAction = (data) => {
+    try {
+      const key = getActionKey(data);
+      const raw = localStorage.getItem("dismissed_next_actions");
+      const list = raw ? JSON.parse(raw) : [];
+      if (!list.includes(key)) {
+        list.push(key);
+        localStorage.setItem("dismissed_next_actions", JSON.stringify(list.slice(-30)));
+      }
+    } catch {}
+    setNextActionData(null);
+  };
+
   const fetchNextAction = async (userId) => {
     try {
       const res = await fetch(`/api/user/next-step?user_id=${userId}`);
       const data = await res.json();
       if (data.success && data.data) {
         if (data.data.next_action !== "NONE") {
+          try {
+            const raw = localStorage.getItem("dismissed_next_actions");
+            const dismissed = raw ? JSON.parse(raw) : [];
+            if (dismissed.includes(getActionKey(data.data))) {
+              setNextActionData(null);
+              return;
+            }
+          } catch {}
           setNextActionData(data.data);
         } else {
           setNextActionData(null);
@@ -298,52 +323,66 @@ const Dashboard = () => {
                     {nextActionData.next_action === "VIEW_PRESCRIPTION" && "Your consultation is complete. View your prescription."}
                   </p>
                 </div>
-                <button
-                  onClick={() => {
-                    if (nextActionData.next_action === "CONSENT_REQUIRED") {
-                      setShowConsentModal(true);
-                    }
-                    else if (nextActionData.next_action === "ORDER_PHARMACY") router.push("/medicine-order");
-                    else if (nextActionData.next_action === "BOOK_LAB") router.push("/dashboard/lab-booking");
-                    else if (nextActionData.next_action === "BOOK_FOLLOWUP") router.push("/appointments");
-                    else if (nextActionData.next_action === "VIEW_PRESCRIPTION") router.push("/appointments");
-                    else if (nextActionData.next_action === "COMPLETE_PAYMENT") router.push("/appointments");
-                    else if (nextActionData.next_action === "START_CONSULTATION") {
-                      const apptType = String(nextActionData.appointment_type || "").toLowerCase();
-                      const isHomeOrClinic = apptType.includes("home") || apptType.includes("clinic");
-                      if (isHomeOrClinic) {
-                        router.push("/appointments");
-                      } else if (nextActionData.consultation_id) {
-                        router.push(`/appointments/${nextActionData.consultation_id}/video?userId=${user?.id}&role=patient`);
-                      } else if (nextActionData.appointment_id) {
-                        router.push(`/appointments/${nextActionData.appointment_id}/video?userId=${user?.id}&role=patient`);
-                      } else {
-                        router.push("/appointments");
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={() => {
+                      const dismissable = ["ORDER_PHARMACY", "BOOK_LAB", "BOOK_FOLLOWUP", "VIEW_PRESCRIPTION"].includes(nextActionData.next_action);
+                      if (dismissable) dismissNextAction(nextActionData);
+                      if (nextActionData.next_action === "CONSENT_REQUIRED") {
+                        setShowConsentModal(true);
                       }
-                    }
-                    else if (nextActionData.next_action === "RESUME_SESSION" && nextActionData.consultation_id) {
-                      const apptType = String(nextActionData.appointment_type || "").toLowerCase();
-                      const isHomeOrClinic = apptType.includes("home") || apptType.includes("clinic");
-                      if (isHomeOrClinic) {
-                        router.push("/appointments");
-                      } else {
-                        router.push(`/appointments/${nextActionData.consultation_id}/video?userId=${user?.id}&role=patient`);
+                      else if (nextActionData.next_action === "ORDER_PHARMACY") router.push("/medicine-order");
+                      else if (nextActionData.next_action === "BOOK_LAB") router.push("/dashboard/lab-booking");
+                      else if (nextActionData.next_action === "BOOK_FOLLOWUP") router.push("/appointments");
+                      else if (nextActionData.next_action === "VIEW_PRESCRIPTION") router.push("/appointments");
+                      else if (nextActionData.next_action === "COMPLETE_PAYMENT") router.push("/appointments");
+                      else if (nextActionData.next_action === "START_CONSULTATION") {
+                        const apptType = String(nextActionData.appointment_type || "").toLowerCase();
+                        const isHomeOrClinic = apptType.includes("home") || apptType.includes("clinic");
+                        if (isHomeOrClinic) {
+                          router.push("/appointments");
+                        } else if (nextActionData.consultation_id) {
+                          router.push(`/appointments/${nextActionData.consultation_id}/video?userId=${user?.id}&role=patient`);
+                        } else if (nextActionData.appointment_id) {
+                          router.push(`/appointments/${nextActionData.appointment_id}/video?userId=${user?.id}&role=patient`);
+                        } else {
+                          router.push("/appointments");
+                        }
                       }
-                    }
-                    else if (nextActionData.consultation_id) {
-                      const apptType = String(nextActionData.appointment_type || "").toLowerCase();
-                      const isHomeOrClinic = apptType.includes("home") || apptType.includes("clinic");
-                      if (isHomeOrClinic) {
-                        router.push("/appointments");
-                      } else {
-                        router.push(`/appointments/${nextActionData.consultation_id}/video?userId=${user?.id}&role=patient`);
+                      else if (nextActionData.next_action === "RESUME_SESSION" && nextActionData.consultation_id) {
+                        const apptType = String(nextActionData.appointment_type || "").toLowerCase();
+                        const isHomeOrClinic = apptType.includes("home") || apptType.includes("clinic");
+                        if (isHomeOrClinic) {
+                          router.push("/appointments");
+                        } else {
+                          router.push(`/appointments/${nextActionData.consultation_id}/video?userId=${user?.id}&role=patient`);
+                        }
                       }
-                    }
-                  }}
-                  className="px-6 py-2.5 bg-white text-gray-900 rounded-[5px] font-bold text-sm hover:bg-gray-50 transition-colors shrink-0"
-                >
-                  {nextActionData.next_action === "WAIT_FOR_DOCTOR" ? "View Status" : "Take Action"}
-                </button>
+                      else if (nextActionData.consultation_id) {
+                        const apptType = String(nextActionData.appointment_type || "").toLowerCase();
+                        const isHomeOrClinic = apptType.includes("home") || apptType.includes("clinic");
+                        if (isHomeOrClinic) {
+                          router.push("/appointments");
+                        } else {
+                          router.push(`/appointments/${nextActionData.consultation_id}/video?userId=${user?.id}&role=patient`);
+                        }
+                      }
+                    }}
+                    className="px-6 py-2.5 bg-white text-gray-900 rounded-[5px] font-bold text-sm hover:bg-gray-50 transition-colors shrink-0 cursor-pointer"
+                  >
+                    {nextActionData.next_action === "WAIT_FOR_DOCTOR" ? "View Status" : "Take Action"}
+                  </button>
+                  {nextActionData.next_action !== "CONSENT_REQUIRED" && (
+                    <button
+                      type="button"
+                      onClick={() => dismissNextAction(nextActionData)}
+                      className="px-2.5 py-2.5 bg-white/15 hover:bg-white/25 text-white rounded-[5px] text-xs font-semibold transition-colors cursor-pointer"
+                      title="Dismiss"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </section>
@@ -431,7 +470,10 @@ const Dashboard = () => {
                       {formatTime12h(appt.appointment_time)}
                     </span>
 
-                    {activeCallAppointmentId === appt.id && !["completed", "cancelled", "rejected", "expired"].includes(String(appt.status).toLowerCase()) ? (
+                    {activeCallAppointmentId === appt.id &&
+                    !["completed", "cancelled", "rejected", "expired"].includes(String(appt.status).toLowerCase()) &&
+                    !String(appt.appointment_type || "").toLowerCase().includes("home") &&
+                    !String(appt.appointment_type || "").toLowerCase().includes("clinic") ? (
                       <button
                         onClick={() => router.push(`/appointments/${appt.id}/video?userId=${user?.id}&role=patient`)}
                         className="flex items-center gap-1.5 px-4 py-2 bg-green-500 hover:bg-green-600 text-white text-xs font-bold rounded-[5px] animate-pulse shadow-md transition-all"

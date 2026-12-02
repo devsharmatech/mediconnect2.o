@@ -148,23 +148,23 @@ export default function AppointmentsPage() {
       setPagination(
         data.data.pagination
           ? {
-              currentPage: data.data.pagination.currentPage || 1,
-              totalPages: data.data.pagination.totalPages || 1,
-              totalItems: data.data.pagination.total || 0,
-              itemsPerPage: data.data.pagination.perPage || 10,
-              hasNextPage:
-                data.data.pagination.currentPage <
-                data.data.pagination.totalPages,
-              hasPrevPage: data.data.pagination.currentPage > 1,
-            }
+            currentPage: data.data.pagination.currentPage || 1,
+            totalPages: data.data.pagination.totalPages || 1,
+            totalItems: data.data.pagination.total || 0,
+            itemsPerPage: data.data.pagination.perPage || 10,
+            hasNextPage:
+              data.data.pagination.currentPage <
+              data.data.pagination.totalPages,
+            hasPrevPage: data.data.pagination.currentPage > 1,
+          }
           : {
-              currentPage: 1,
-              totalPages: 1,
-              totalItems: 0,
-              itemsPerPage: 10,
-              hasNextPage: false,
-              hasPrevPage: false,
-            }
+            currentPage: 1,
+            totalPages: 1,
+            totalItems: 0,
+            itemsPerPage: 10,
+            hasNextPage: false,
+            hasPrevPage: false,
+          }
       );
     } catch (err) {
       toast.error(err.message);
@@ -198,7 +198,9 @@ export default function AppointmentsPage() {
     const doctorName = appointment.doctor?.full_name || "Doctor";
     const doctorSpec = appointment.doctor?.specialization || "General Medicine";
     const clinicName = appointment.doctor?.clinic_name || "MediConnect Partner Clinic";
-    const fee = getPaidFee(appointment);
+    const paidFee = getPaidFee(appointment);
+    const isFree = paidFee === 0 || appointment.payment_status === "free";
+    const fee = isFree ? 0 : paidFee;
     const mode = getTypeMeta(appointment.appointment_type).full;
 
     const invoiceHtml = `
@@ -239,7 +241,7 @@ export default function AppointmentsPage() {
               <div class="brand-subtitle">Official Consultation Invoice & Payment Receipt</div>
             </div>
             <div class="inv-meta">
-              <span class="inv-badge">${fee > 0 ? (appointment.payment_status === "paid" ? "✓ PAYMENT RECEIVED" : "PAYMENT PENDING") : "NO CHARGE"}</span>
+              <span class="inv-badge">${isFree ? "FREE CONSULTATION" : (appointment.payment_status === "paid" ? "✓ PAYMENT RECEIVED" : "PAYMENT PENDING")}</span>
               <div class="inv-num">${invId}</div>
               <div class="inv-date">Date: ${dateStr}</div>
             </div>
@@ -546,11 +548,10 @@ export default function AppointmentsPage() {
               <div
                 key={stat.label}
                 onClick={() => handleStatCardClick(stat.filterValue)}
-                className={`cursor-pointer bg-white dark:bg-slate-800 rounded-xl p-3.5 border transition-all shadow-2xs hover:shadow-md flex flex-col justify-between ${
-                  isActive
-                    ? "border-[#0067A1] ring-2 ring-[#0067A1]/20 bg-blue-50/20"
-                    : "border-slate-200 dark:border-slate-700 hover:border-slate-300"
-                }`}
+                className={`cursor-pointer bg-white dark:bg-slate-800 rounded-xl p-3.5 border transition-all shadow-2xs hover:shadow-md flex flex-col justify-between ${isActive
+                  ? "border-[#0067A1] ring-2 ring-[#0067A1]/20 bg-blue-50/20"
+                  : "border-slate-200 dark:border-slate-700 hover:border-slate-300"
+                  }`}
               >
                 <div className="flex items-center justify-between gap-1 mb-2">
                   <div className={`p-1.5 rounded-lg shrink-0 ${stat.bg}`}>
@@ -576,7 +577,7 @@ export default function AppointmentsPage() {
         {/* Filter & Search Toolbar */}
         <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-3 sm:p-4 shadow-2xs space-y-3">
           <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-            
+
             {/* Search Input (Wide, clean, not cut off) */}
             <div className="relative flex-1 min-w-[280px]">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
@@ -600,7 +601,7 @@ export default function AppointmentsPage() {
 
             {/* Filter Dropdowns Grid */}
             <div className="flex flex-wrap items-center gap-2">
-              
+
               {/* Consultation Mode Filter */}
               <select
                 value={typeFilter}
@@ -991,11 +992,10 @@ export default function AppointmentsPage() {
                                 {formatFee(appointment)}
                               </span>
                               {fee > 0 && (
-                                <span className={`text-[9.5px] font-bold uppercase tracking-wider px-1.5 py-0.2 rounded ${
-                                  appointment.payment_status === "paid"
-                                    ? "bg-emerald-100 text-emerald-800"
-                                    : "bg-amber-100 text-amber-800"
-                                }`}>
+                                <span className={`text-[9.5px] font-bold uppercase tracking-wider px-1.5 py-0.2 rounded ${appointment.payment_status === "paid"
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : "bg-amber-100 text-amber-800"
+                                  }`}>
                                   {appointment.payment_status || "pending"}
                                 </span>
                               )}
@@ -1078,11 +1078,10 @@ export default function AppointmentsPage() {
                   <button
                     key={num}
                     onClick={() => handlePageChange(num)}
-                    className={`px-2.5 py-1 rounded text-xs font-semibold cursor-pointer ${
-                      num === pagination.currentPage
-                        ? "bg-[#0067A1] text-white shadow-xs"
-                        : "border border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
-                    }`}
+                    className={`px-2.5 py-1 rounded text-xs font-semibold cursor-pointer ${num === pagination.currentPage
+                      ? "bg-[#0067A1] text-white shadow-xs"
+                      : "border border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
+                      }`}
                   >
                     {num}
                   </button>
@@ -1139,7 +1138,7 @@ export default function AppointmentsPage() {
 
             {/* Modal Body */}
             <div className="p-5 overflow-y-auto flex-1 space-y-4 text-xs">
-              
+
               {/* Patient Card */}
               <div className="bg-slate-50 dark:bg-slate-900/60 p-3.5 rounded-lg border border-slate-200 dark:border-slate-700 space-y-2">
                 <div className="flex items-center justify-between">
@@ -1236,9 +1235,8 @@ export default function AppointmentsPage() {
               <div className="bg-slate-50 dark:bg-slate-900/60 p-3 rounded-lg border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div>
                   <span className="font-bold text-slate-700 dark:text-slate-300">Payment Status: </span>
-                  <span className={`px-2 py-0.5 rounded text-[10.5px] font-bold uppercase ${
-                    viewAppointment.payment_status === "paid" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
-                  }`}>
+                  <span className={`px-2 py-0.5 rounded text-[10.5px] font-bold uppercase ${viewAppointment.payment_status === "paid" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
+                    }`}>
                     {viewAppointment.payment_status || "not_applicable"}
                   </span>
                 </div>
@@ -1257,9 +1255,24 @@ export default function AppointmentsPage() {
                 <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-1">
                   <p className="font-bold text-[#0067A1] uppercase tracking-wider text-[10px]">Clinical Notes / Reason</p>
                   <p className="text-slate-700 leading-relaxed whitespace-pre-line">
-                    {typeof viewAppointment.disease_info === "string"
-                      ? viewAppointment.disease_info
-                      : JSON.stringify(viewAppointment.disease_info, null, 2)}
+                    {(() => {
+                      let info = viewAppointment.disease_info;
+                      if (typeof info === "string") {
+                        try { info = JSON.parse(info); } catch { }
+                      }
+                      if (typeof info === "object" && info !== null) {
+                        return (
+                          info.symptoms ||
+                          info.reason ||
+                          info.notes ||
+                          info.description ||
+                          Object.entries(info)
+                            .map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`)
+                            .join("\n")
+                        );
+                      }
+                      return String(viewAppointment.disease_info);
+                    })()}
                   </p>
                 </div>
               )}

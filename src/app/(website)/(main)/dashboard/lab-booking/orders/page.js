@@ -361,6 +361,19 @@ export default function OrdersPage() {
 
                                         {/* Total & Chevron */}
                                         <div className="flex items-center gap-3 shrink-0 pl-2">
+                                            {order.payment_status === "pending" && (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        router.push(`/services/lab-tests/checkout?order_id=${order.id}`);
+                                                    }}
+                                                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer transition-all"
+                                                >
+                                                    <FaCreditCard className="w-3 h-3" />
+                                                    <span>Complete Payment</span>
+                                                </button>
+                                            )}
                                             <div className="text-right">
                                                 <span className="text-[10px] text-slate-400 font-bold block uppercase tracking-wider">Total</span>
                                                 <p className="text-sm sm:text-base font-extrabold text-slate-900">

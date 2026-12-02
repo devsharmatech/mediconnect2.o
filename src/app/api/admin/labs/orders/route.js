@@ -229,10 +229,13 @@ export async function GET(req) {
           ${search} = ''
           OR o.id::text ILIKE ('%' || ${search} || '%')
           OR o.unid::text ILIKE ('%' || ${search} || '%')
+          OR (${search.replace(/\D/g, "")} != '' AND o.unid::text ILIKE ('%' || ${search.replace(/\D/g, "")} || '%'))
           OR COALESCE(p.full_name, '') ILIKE ('%' || ${search} || '%')
           OR COALESCE(u.phone_number, '') ILIKE ('%' || ${search} || '%')
           OR COALESCE(o.delivery_address->>'phone', '') ILIKE ('%' || ${search} || '%')
           OR COALESCE(l.lab_name, '') ILIKE ('%' || ${search} || '%')
+          OR COALESCE(l.owner_name, '') ILIKE ('%' || ${search} || '%')
+          OR COALESCE(l.email, '') ILIKE ('%' || ${search} || '%')
           OR COALESCE(o.technician_name, '') ILIKE ('%' || ${search} || '%')
           OR COALESCE(o.razorpay_order_id, '') ILIKE ('%' || ${search} || '%')
           OR COALESCE(o.razorpay_payment_id, '') ILIKE ('%' || ${search} || '%')

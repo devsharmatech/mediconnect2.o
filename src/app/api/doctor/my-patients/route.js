@@ -113,7 +113,9 @@ export async function POST(req) {
           status: apt.status
         };
       }
-      patientMap[patId].visit_count++;
+      if (apt.status === "completed") {
+        patientMap[patId].visit_count++;
+      }
     });
 
     // 5. Convert to array and sort by most visits

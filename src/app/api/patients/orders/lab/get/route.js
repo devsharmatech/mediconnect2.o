@@ -24,6 +24,7 @@ export async function GET(req) {
       FROM lab_test_orders lto
       LEFT JOIN lab_details ld ON ld.id = lto.lab_id
       WHERE lto.patient_id = ${patient_id}
+        AND (lto.payment_status = 'paid' OR lto.status IN ('completed', 'sample_collected', 'processing', 'report_uploaded'))
       ORDER BY lto.created_at DESC
     `;
 

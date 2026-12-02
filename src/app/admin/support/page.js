@@ -135,8 +135,8 @@ export default function AdminSupportPage() {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight flex items-center gap-3">
-            <span className="p-2.5 rounded-xl bg-[#0067A1]/10 text-[#0067A1]">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-3">
+            <span className="p-2.5 rounded-xl bg-[#0067A1]/10 dark:bg-[#0067A1]/25 text-[#0067A1] dark:text-sky-400">
               <LifeBuoy className="w-6 h-6" />
             </span>
             Help & Support

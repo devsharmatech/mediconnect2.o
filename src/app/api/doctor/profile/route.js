@@ -225,7 +225,15 @@ export async function POST(req) {
           WHERE id = ${doctor_id};
         `;
       } catch (ddErr) {
-        console.warn("[DoctorProfile] doctor_details passport_photo sync skipped:", ddErr.message);
+        try {
+          await sql`
+            UPDATE doctor_details
+            SET passport_photo = ${JSON.stringify([profile_picture])}, updated_at = NOW()
+            WHERE id = ${doctor_id};
+          `;
+        } catch (ddErr2) {
+          console.warn("[DoctorProfile] doctor_details passport_photo sync skipped:", ddErr2.message);
+        }
       }
     }
 

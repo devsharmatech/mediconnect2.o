@@ -451,9 +451,21 @@ export default function AdminNursingLeadDetailPage({ params }) {
               {lead.patient_blood_group && (
                 <div><p className="text-gray-500">Blood Group</p><p className="font-medium text-gray-800">{lead.patient_blood_group}</p></div>
               )}
-              {lead.patient_emergency_contact && (
-                <div><p className="text-gray-500">Emergency Contact</p><p className="font-medium text-gray-800">{lead.patient_emergency_contact}</p></div>
-              )}
+              {lead.patient_emergency_contact && (() => {
+                let ec = lead.patient_emergency_contact;
+                if (typeof ec === "string") {
+                  try { ec = JSON.parse(ec); } catch {}
+                }
+                const ecStr = typeof ec === "object" && ec !== null
+                  ? `${ec.name || ""}${ec.relation ? ` (${ec.relation})` : ""}${ec.phone ? ` - ${ec.phone}` : ""}`.trim()
+                  : String(lead.patient_emergency_contact);
+                return (
+                  <div>
+                    <p className="text-gray-500">Emergency Contact</p>
+                    <p className="font-medium text-gray-800">{ecStr || "—"}</p>
+                  </div>
+                );
+              })()}
             </div>
           </div>
 
