@@ -14,6 +14,10 @@ import {
   FaLock,
   FaArrowLeft,
   FaArrowRight,
+  FaPlus,
+  FaHistory,
+  FaTrashAlt,
+  FaTimes,
 } from "react-icons/fa";
 import { loadRazorpayScript } from "@/lib/razorpay";
 
@@ -819,14 +823,15 @@ const RecommendedDoctorsModal = ({
   );
 };
 
-const AIDoctorChat = () => {
-  const [messages, setMessages] = useState([
-    {
-      id: 1,
-      text: "Hi, I'm Dr. Mediconnect, your health assistant. I can help you understand your symptoms and guide you towards the right kind of care. Please describe what you're experiencing, and I'll ask a few questions to understand your situation better.\n\nNote: I provide general health information only. For medical emergencies, please call emergency services immediately.",
-      sender: "ai",
-    },
-  ]);
+const DEFAULT_AI_GREETING = {
+  id: 1,
+  text: "Hi, I'm Dr. Mediconnect, your health assistant. I can help you understand your symptoms and guide you towards the right kind of care. Please describe what you're experiencing, and I'll ask a few questions to understand your situation better.\n\nNote: I provide general health information only. For medical emergencies, please call emergency services immediately.",
+  sender: "ai",
+};
+
+const AIDoctorChat = ({ onClose } = {}) => {
+  const [sessionId, setSessionId] = useState(() => `doc-chat-${Date.now()}`);
+  const [messages, setMessages] = useState([DEFAULT_AI_GREETING]);
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [screeningId, setScreeningId] = useState(null);
@@ -834,8 +839,113 @@ const AIDoctorChat = () => {
   const [progress, setProgress] = useState(null);
   const [analysis, setAnalysis] = useState(null);
   const [showRecommendations, setShowRecommendations] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [historySessions, setHistorySessions] = useState([]);
   const messagesContainerRef = useRef(null);
   const messagesEndRef = useRef(null);
+
+  // Restore active session and saved history on mount
+  useEffect(() => {
+    try {
+      const savedCurrent = localStorage.getItem("ai_doctor_chat_current");
+      if (savedCurrent) {
+        const parsed = JSON.parse(savedCurrent);
+        if (parsed?.sessionId && Array.isArray(parsed?.messages) && parsed.messages.length > 0) {
+          setSessionId(parsed.sessionId);
+          setMessages(parsed.messages);
+          if (parsed.screeningId) setScreeningId(parsed.screeningId);
+          if (parsed.stage) setStage(parsed.stage);
+          if (parsed.progress) setProgress(parsed.progress);
+          if (parsed.analysis) setAnalysis(parsed.analysis);
+        }
+      }
+      const savedHistory = localStorage.getItem("ai_doctor_chat_history");
+      if (savedHistory) {
+        const parsedHist = JSON.parse(savedHistory);
+        if (Array.isArray(parsedHist)) setHistorySessions(parsedHist);
+      }
+    } catch {}
+  }, []);
+
+  // Auto-save active conversation & history
+  useEffect(() => {
+    if (!sessionId || !messages || messages.length === 0) return;
+    try {
+      localStorage.setItem(
+        "ai_doctor_chat_current",
+        JSON.stringify({ sessionId, messages, screeningId, stage, progress, analysis })
+      );
+
+      const firstUserMsg = messages.find((m) => m.sender === "user");
+      if (firstUserMsg) {
+        const rawHist = localStorage.getItem("ai_doctor_chat_history");
+        let list = rawHist ? JSON.parse(rawHist) : [];
+        if (!Array.isArray(list)) list = [];
+        const rawText = String(firstUserMsg.text || "").trim();
+        const title = rawText.length > 38 ? rawText.slice(0, 38) + "..." : rawText || "Symptom Check";
+        const item = {
+          id: sessionId,
+          title,
+          updatedAt: Date.now(),
+          messages,
+          screeningId,
+          stage,
+          progress,
+          analysis,
+        };
+        const idx = list.findIndex((s) => s.id === sessionId);
+        if (idx >= 0) list[idx] = item;
+        else list.unshift(item);
+        list = list.slice(0, 25);
+        localStorage.setItem("ai_doctor_chat_history", JSON.stringify(list));
+        setHistorySessions(list);
+      }
+    } catch {}
+  }, [sessionId, messages, screeningId, stage, progress, analysis]);
+
+  const startNewChat = () => {
+    const newId = `doc-chat-${Date.now()}`;
+    setSessionId(newId);
+    setMessages([{ ...DEFAULT_AI_GREETING, id: Date.now() }]);
+    setScreeningId(null);
+    setStage(null);
+    setProgress(null);
+    setAnalysis(null);
+    setShowRecommendations(false);
+    setShowHistory(false);
+    setInputValue("");
+  };
+
+  const loadHistorySession = (sess) => {
+    if (!sess) return;
+    setSessionId(sess.id);
+    setMessages(sess.messages || [DEFAULT_AI_GREETING]);
+    setScreeningId(sess.screeningId || null);
+    setStage(sess.stage || null);
+    setProgress(sess.progress || null);
+    setAnalysis(sess.analysis || null);
+    setShowHistory(false);
+  };
+
+  const deleteHistorySession = (e, targetId) => {
+    e.stopPropagation();
+    const updated = historySessions.filter((s) => s.id !== targetId);
+    setHistorySessions(updated);
+    try {
+      localStorage.setItem("ai_doctor_chat_history", JSON.stringify(updated));
+    } catch {}
+    if (targetId === sessionId) {
+      startNewChat();
+    }
+  };
+
+  const clearAllHistory = () => {
+    setHistorySessions([]);
+    try {
+      localStorage.removeItem("ai_doctor_chat_history");
+    } catch {}
+    startNewChat();
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -1001,13 +1111,132 @@ const AIDoctorChat = () => {
   useEffect(() => {
     if (messagesContainerRef.current) {
       const container = messagesContainerRef.current;
-      container.scrollTop = container.scrollHeight;
+      container.scrollTop = messages.length <= 1 ? 0 : container.scrollHeight;
     }
   }, [messages]);
 
   return (
     <div className="flex flex-col bg-white h-full">
-      {/* Chat Messages */}
+      {/* Unified Solid MediConnect Header */}
+      <div className="px-4 py-3 bg-[#0067A1] text-white flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center shrink-0 border border-white/20">
+            <FaUserMd className="w-4 h-4 text-white" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-bold leading-tight truncate">Dr. Mediconnect</p>
+            <p className="text-[10px] text-sky-100 flex items-center gap-1 mt-0.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
+              Health Assistant
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowHistory((prev) => !prev)}
+            title="Chat History"
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+              showHistory
+                ? "bg-white text-[#0067A1]"
+                : "bg-white/15 hover:bg-white/25 text-white"
+            }`}
+          >
+            <FaHistory className="w-3 h-3" />
+            <span>{showHistory ? "Back" : historySessions.length > 0 ? historySessions.length : "History"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={startNewChat}
+            title="New Chat"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer"
+          >
+            <FaPlus className="w-2.5 h-2.5" />
+            <span>New</span>
+          </button>
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close chat"
+              className="p-1.5 rounded-md text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
+            >
+              <FaTimes className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {showHistory ? (
+        <div className="flex-1 overflow-y-auto px-3 py-3 space-y-2 bg-slate-50">
+          {historySessions.length === 0 ? (
+            <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400">
+              <FaHistory className="w-8 h-8 mb-2 opacity-40" />
+              <p className="text-xs font-medium text-slate-600">No previous conversations yet</p>
+              <button
+                type="button"
+                onClick={() => setShowHistory(false)}
+                className="mt-3 px-3 py-1.5 rounded-md bg-[#0067A1] text-white text-xs font-semibold cursor-pointer"
+              >
+                Start Chat
+              </button>
+            </div>
+          ) : (
+            <>
+              {historySessions.map((sess) => {
+                const isActive = sess.id === sessionId;
+                return (
+                  <div
+                    key={sess.id}
+                    onClick={() => loadHistorySession(sess)}
+                    className={`p-3 rounded-lg border flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                      isActive
+                        ? "bg-sky-50 border-[#0067A1]/40"
+                        : "bg-white border-slate-200 hover:border-[#0067A1]/30"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-slate-800 truncate">{sess.title}</p>
+                      <p className="text-[10px] text-slate-400 mt-0.5">
+                        {new Date(sess.updatedAt).toLocaleString("en-IN", {
+                          day: "2-digit",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}{" "}
+                        · {sess.messages?.length || 0} msgs
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => deleteHistorySession(e, sess.id)}
+                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 cursor-pointer shrink-0"
+                      title="Delete"
+                    >
+                      <FaTrashAlt className="w-3 h-3" />
+                    </button>
+                  </div>
+                );
+              })}
+              <div className="pt-2 flex justify-center">
+                <button
+                  type="button"
+                  onClick={clearAllHistory}
+                  className="text-xs font-semibold text-rose-600 hover:text-rose-700 px-3 py-1.5 rounded hover:bg-rose-50 cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <FaTrashAlt className="w-3 h-3" />
+                  <span>Clear History</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
+        <>
+          {/* Chat Messages */}
       <div
         ref={messagesContainerRef}
         className="flex-1 overflow-y-auto px-4 py-4 space-y-4 bg-slate-50"
@@ -1116,6 +1345,8 @@ const AIDoctorChat = () => {
         </div>
         <p className="text-[10px] text-slate-400 mt-2">For information only · Always consult a doctor</p>
       </div>
+        </>
+      )}
       {analysis && (
         <RecommendedDoctorsModal
           isOpen={showRecommendations}

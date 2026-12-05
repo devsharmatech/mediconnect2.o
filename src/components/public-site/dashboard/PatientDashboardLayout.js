@@ -524,29 +524,10 @@ const PatientDashboardLayout = ({ children }) => {
 
       {/* AI Screening Chatbot - Modal + Floating Button */}
       {showChat && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:justify-end p-0 sm:p-4 sm:pb-20 sm:pr-6 bg-black/40 sm:bg-transparent backdrop-blur-sm sm:backdrop-blur-none">
-          <div className="w-full h-full sm:h-[520px] sm:w-[380px] bg-white rounded-none sm:rounded-[5px] sm:shadow-2xl sm:border sm:border-slate-200 flex flex-col overflow-hidden max-h-none sm:max-h-[90vh]">
-            {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-white shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-[5px] bg-[#0067A1] flex items-center justify-center shrink-0">
-                  <FaUserMd className="w-4 h-4 text-white" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-slate-900 leading-none">Dr. Mediconnect</p>
-                  <p className="text-[10px] text-slate-400 mt-0.5 font-medium">Health Assistant</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowChat(false)}
-                className="text-slate-400 hover:text-slate-600 transition-colors p-1"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
-            </div>
+        <div className="fixed inset-0 z-50 flex items-end justify-center sm:justify-end p-0 sm:p-4 sm:pb-20 sm:pr-5 bg-black/40 sm:bg-transparent backdrop-blur-sm sm:backdrop-blur-none pointer-events-auto sm:pointer-events-none">
+          <div className="pointer-events-auto w-full h-full sm:h-[600px] sm:max-h-[82vh] sm:w-[400px] bg-white rounded-none sm:rounded-2xl sm:shadow-2xl sm:border sm:border-slate-200 flex flex-col overflow-hidden">
             <div className="flex-1 min-h-0 overflow-hidden">
-              <AIDoctorChat />
+              <AIDoctorChat onClose={() => setShowChat(false)} />
             </div>
           </div>
         </div>
