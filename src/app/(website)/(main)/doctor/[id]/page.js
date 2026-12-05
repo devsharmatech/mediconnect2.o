@@ -519,7 +519,7 @@ function DoctorProfileContent() {
       : (typeof metaModes?.clinic === "boolean" ? metaModes.clinic : true);
     const isHomeOn = typeof details.is_home_enabled === "boolean"
       ? details.is_home_enabled
-      : (typeof metaModes?.home === "boolean" ? metaModes.home : false);
+      : (typeof metaModes?.home === "boolean" ? metaModes.home : parseN(details.home_visit_fee) > 0);
 
     const vFee = isVideoOn ? parseN(details.video_consultation_fee) : 0;
     const cFee = isClinicOn ? parseN(details.clinic_consultation_fee) : 0;
@@ -581,7 +581,7 @@ function DoctorProfileContent() {
       : (typeof metaModes?.clinic === "boolean" ? metaModes.clinic : true);
     const isHomeOn = typeof details.is_home_enabled === "boolean"
       ? details.is_home_enabled
-      : (typeof metaModes?.home === "boolean" ? metaModes.home : false);
+      : (typeof metaModes?.home === "boolean" ? metaModes.home : parseN(details.home_visit_fee) > 0);
 
     const vFee = isVideoOn ? parseN(details.video_consultation_fee) : 0;
     const cFee = isClinicOn ? parseN(details.clinic_consultation_fee) : 0;
@@ -724,7 +724,7 @@ function DoctorProfileContent() {
     : (typeof metaModes?.clinic === "boolean" ? metaModes.clinic : true);
   const isHomeOn = typeof details.is_home_enabled === "boolean"
     ? details.is_home_enabled
-    : (typeof metaModes?.home === "boolean" ? metaModes.home : false);
+    : (typeof metaModes?.home === "boolean" ? metaModes.home : parseFeeNum(details.home_visit_fee) > 0);
 
   const rawVideoFee = parseFeeNum(details.video_consultation_fee);
   const rawClinicFee = parseFeeNum(details.clinic_consultation_fee);

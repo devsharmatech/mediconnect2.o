@@ -119,9 +119,18 @@ export async function getDoctorDetailsAction(doctorId) {
       total_reviews: details.total_reviews,
       is_open: details.is_open,
       is_available: details.is_available,
+      is_video_enabled: details.is_video_enabled,
+      is_clinic_enabled: details.is_clinic_enabled,
+      is_home_enabled: details.is_home_enabled,
+      enabled_modes: details.enabled_modes || details.meta?.enabled_modes || null,
       onboarding_status: details.onboarding_status,
       slot_interval_minutes: details.slot_interval_minutes,
-      meta: details.meta ? { super_speciality: details.meta.super_speciality } : {},
+      meta: details.meta
+        ? {
+            super_speciality: details.meta.super_speciality,
+            enabled_modes: details.meta.enabled_modes,
+          }
+        : {},
       passport_photo: [resolvedPhoto],
     };
 
