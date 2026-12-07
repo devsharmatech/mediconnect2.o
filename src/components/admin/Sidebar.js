@@ -231,6 +231,7 @@ export default function Sidebar({ open, mobileOpen, onToggle, onCloseMobile }) {
           submenu: true,
           subItems: [
             { name: "Homepage", path: `/admin/cms/homepage` },
+            { name: "Health Compass", path: `/admin/health-compass` },
             { name: "Static Page Sections", path: `/admin/cms/page-blocks` },
             { name: "Services", path: `/admin/cms/services` },
             { name: "Specialties", path: `/admin/cms/specialties` },

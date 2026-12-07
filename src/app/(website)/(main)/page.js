@@ -13,6 +13,7 @@ import AppShowcase from "@/components/public-site/ui/AppShowcase";
 import FAQ from "@/components/public-site/ui/FAQ";
 import NewsletterAndFinalCTA from "@/components/public-site/ui/NewsletterAndFinalCTA";
 import MedicalNews from "@/components/public-site/ui/MedicalNews";
+import HealthCompassHomeSlider from "@/components/public-site/ui/HealthCompassHomeSlider";
 
 export default function Home() {
   const handleLoginClick = () => {
@@ -59,6 +60,9 @@ export default function Home() {
 
         {/* SECTION 12: Web + Mobile Ecosystem */}
         <AppShowcase />
+
+        {/* HEALTH COMPASS: Recently Published 5 Blogs Slider */}
+        <HealthCompassHomeSlider />
 
         {/* MEDICAL NEWS BRIEFINGS */}
         <MedicalNews />

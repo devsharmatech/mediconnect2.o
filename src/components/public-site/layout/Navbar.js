@@ -709,6 +709,23 @@ const Navbar = ({ isMenuOpen, toggleSideBar }) => {
 
                         <div className="space-y-0.5">
                           <Link
+                            href="/health-compass"
+                            onClick={closeAllMenus}
+                            className={`flex items-center gap-2.5 p-2 rounded-lg hover:bg-slate-50 transition-colors group ${
+                              pathname?.startsWith("/health-compass") ? "bg-sky-50" : ""
+                            }`}
+                          >
+                            <div className="w-7 h-7 rounded-lg bg-sky-50 text-[#0067A1] flex items-center justify-center shrink-0 group-hover:bg-[#0067A1] group-hover:text-white transition-colors">
+                              <FaBookOpen className="w-3.5 h-3.5" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="text-xs font-semibold text-slate-800 group-hover:text-[#0067A1] transition-colors">
+                                Health Compass
+                              </div>
+                            </div>
+                          </Link>
+
+                          <Link
                             href="/services"
                             onClick={closeAllMenus}
                             className={`flex items-center gap-2.5 p-2 rounded-lg hover:bg-slate-50 transition-colors group ${
@@ -1102,6 +1119,12 @@ const Navbar = ({ isMenuOpen, toggleSideBar }) => {
                   <p className="px-3 py-1 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
                     More Pages
                   </p>
+                  <MobileNavLink href="/health-compass" active={pathname?.startsWith("/health-compass")} onClick={toggleSideBar}>
+                    <div className="flex items-center gap-2.5">
+                      <FaBookOpen className="w-3.5 h-3.5 text-[#0067A1]" />
+                      <span>Health Compass</span>
+                    </div>
+                  </MobileNavLink>
                   <MobileNavLink href="/services" active={pathname === "/services"} onClick={toggleSideBar}>
                     <div className="flex items-center gap-2.5">
                       <FaBriefcaseMedical className="w-3.5 h-3.5 text-slate-400" />
