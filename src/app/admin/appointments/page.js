@@ -1107,7 +1107,6 @@ export default function AppointmentsPage() {
             </div>
           )}
         </div>
-
       </div>
 
       {/* APPOINTMENT DETAILS MODAL */}
