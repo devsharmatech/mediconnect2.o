@@ -6,6 +6,17 @@ import { parseFamilyMember } from "@/lib/familyMemberHelper";
 
 export const dynamic = 'force-dynamic';
 
+let apptColsEnsured = false;
+async function ensureAppointmentFollowupCols() {
+  if (apptColsEnsured) return;
+  await sql`
+    ALTER TABLE appointments
+    ADD COLUMN IF NOT EXISTS reschedule_count INTEGER DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS is_rescheduled BOOLEAN DEFAULT FALSE
+  `;
+  apptColsEnsured = true;
+}
+
 export async function OPTIONS() {
   return new Response("OK", { headers: corsHeaders });
 }
@@ -87,6 +98,7 @@ export async function POST(req) {
     const offset = (pageNum - 1) * perPage;
 
     // Auto-expire appointments whose scheduled slot has passed (respecting extensions and clinic vs video)
+    await ensureAppointmentFollowupCols();
     try {
       await sql`
         UPDATE appointments
@@ -138,6 +150,10 @@ export async function POST(req) {
         a.clinic_address,
         a.screening_id,
         a.care_episode_id,
+        COALESCE(a.is_follow_up, FALSE) AS is_follow_up,
+        a.follow_up_parent_id,
+        COALESCE(a.reschedule_count, 0)::int AS reschedule_count,
+        COALESCE(a.is_rescheduled, FALSE) AS is_rescheduled,
         a.created_at,
         a.updated_at,
         d.full_name AS doctor_full_name,

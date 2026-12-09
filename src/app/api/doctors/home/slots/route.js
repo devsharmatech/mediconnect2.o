@@ -29,7 +29,7 @@ export async function POST(req) {
     }
 
     const docRows = await sql`
-      SELECT home_slots, leave_days, is_open, slot_interval_minutes
+      SELECT home_slots, leave_days, is_open, slot_interval_minutes, home_slot_interval_minutes
       FROM doctor_details
       WHERE id = ${doctor_id}
       LIMIT 1
@@ -113,7 +113,13 @@ export async function POST(req) {
     }
 
     const slots = [];
-    const actual_slot_duration = Math.max(5, Number(doctor.slot_interval_minutes) || Number(slot_duration) || 10);
+    const actual_slot_duration = Math.max(
+      5,
+      Number(doctor.home_slot_interval_minutes) ||
+        Number(doctor.slot_interval_minutes) ||
+        Number(slot_duration) ||
+        30
+    );
 
     intervals.forEach(({ start, end }) => {
       const startMin = toMinutes(start);

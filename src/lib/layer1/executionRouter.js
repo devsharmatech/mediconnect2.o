@@ -123,6 +123,7 @@ async function executeBookAppointment(payload, actorId, careEpisodeId) {
 
   let isFollowUp = payload.is_follow_up === true || String(appointment_type || "").toLowerCase().includes("follow");
   let followUpParentId = payload.follow_up_parent_id || null;
+  let followUpReset = false;
   const doctorMigrationCode = payload.doctor_migration_code ? String(payload.doctor_migration_code).trim() : null;
 
   // Strictly validate or auto-detect follow-up:
@@ -207,6 +208,7 @@ async function executeBookAppointment(payload, actorId, careEpisodeId) {
         console.warn("[BOOK_APPOINTMENT] Follow-up requested but patient has no active prescription follow-up date. Resetting to regular visit.");
         isFollowUp = false;
         followUpParentId = null;
+        followUpReset = true;
       } else if (!isFollowUp && hasActivePrescriptionFollowUp) {
         isFollowUp = true;
         if (!followUpParentId) followUpParentId = validParentId;
@@ -600,7 +602,10 @@ async function executeBookAppointment(payload, actorId, careEpisodeId) {
     appointment_id: appointment.id,
     consultation_id: consultation.id,
     status: appointment.status,
-    care_episode_id: careEpisodeId
+    care_episode_id: careEpisodeId,
+    is_follow_up: isFollowUp,
+    follow_up_reset: followUpReset,
+    fee,
   };
 }
 
@@ -934,6 +939,8 @@ async function executeRescheduleAppointment(payload, actorId) {
         payment_status = ${finalPaymentStatus},
         razorpay_payment_id = COALESCE(${payment_id || null}, razorpay_payment_id),
         razorpay_order_id = COALESCE(${razorpay_order_id || null}, razorpay_order_id),
+        reschedule_count = COALESCE(reschedule_count, 0) + 1,
+        is_rescheduled = TRUE,
         updated_at = NOW()
     WHERE id = ${appointment_id}
     RETURNING *

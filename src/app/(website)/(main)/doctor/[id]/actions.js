@@ -475,7 +475,7 @@ export async function getDoctorSlotsAction({ doctor_id, date, appointment_type =
     }
 
     const docRows = await sql`
-      SELECT available_days, available_time, clinic_slots, video_slots, home_slots, leave_days, is_open, slot_interval_minutes
+      SELECT available_days, available_time, clinic_slots, video_slots, home_slots, leave_days, is_open, slot_interval_minutes, home_slot_interval_minutes
       FROM doctor_details
       WHERE id = ${doctor_id}
       LIMIT 1;
@@ -523,8 +523,11 @@ export async function getDoctorSlotsAction({ doctor_id, date, appointment_type =
     }
 
     const slots = [];
-    // BUG-059 & BUG-101 FIX: Harmonize slot interval default with doctor portal (10 mins) and include end limit slot
-    const slotInterval = Math.max(5, Number(doctor.slot_interval_minutes) || 10);
+    // BUG-059 & BUG-101 FIX: Harmonize slot interval default with doctor portal (10 mins) and use dedicated home_slot_interval_minutes for home visits
+    const isHomeVisitType = String(appointment_type || "").toLowerCase().startsWith("home");
+    const slotInterval = isHomeVisitType
+      ? Math.max(5, Number(doctor.home_slot_interval_minutes) || Number(doctor.slot_interval_minutes) || 30)
+      : Math.max(5, Number(doctor.slot_interval_minutes) || 10);
 
     intervals.forEach(({ start, end }) => {
       let current = new Date(`1970-01-01T${start}:00`);

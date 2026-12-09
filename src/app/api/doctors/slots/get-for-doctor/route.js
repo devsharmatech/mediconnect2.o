@@ -72,7 +72,7 @@ export async function POST(req) {
     }
 
     const docRows = await sql`
-      SELECT available_days, available_time, clinic_slots, video_slots, home_slots, leave_days, is_open, slot_interval_minutes
+      SELECT available_days, available_time, clinic_slots, video_slots, home_slots, leave_days, is_open, slot_interval_minutes, home_slot_interval_minutes
       FROM doctor_details
       WHERE id = ${doctor_id}
       LIMIT 1
@@ -119,15 +119,21 @@ export async function POST(req) {
       return success(`Doctor is on leave on ${date}.`, [], 200, { headers: corsHeaders });
     }
 
-    // Collect intervals from clinic_slots, video_slots, home_slots for this weekday
-    let intervals = [
+    // Collect intervals separately so Home Visit uses home_slot_interval_minutes
+    const clinicVideoIntervals = [
       ...extractDayIntervals(doctor.clinic_slots, fullWeekday, shortWeekday),
       ...extractDayIntervals(doctor.video_slots, fullWeekday, shortWeekday),
-      ...extractDayIntervals(doctor.home_slots, fullWeekday, shortWeekday),
-    ];
+    ].filter((s) => s.start && s.end && s.start < s.end);
 
+    const homeIntervals = extractDayIntervals(
+      doctor.home_slots,
+      fullWeekday,
+      shortWeekday
+    ).filter((s) => s.start && s.end && s.start < s.end);
+
+    let fallbackIntervals = [];
     // Fallback to general available_days + available_time if no weekday-specific intervals found
-    if (intervals.length === 0) {
+    if (clinicVideoIntervals.length === 0 && homeIntervals.length === 0) {
       let availableDays = [];
       if (Array.isArray(doctor.available_days)) {
         availableDays = doctor.available_days;
@@ -157,36 +163,46 @@ export async function POST(req) {
       }
 
       if (typeof rawTime === "object" && rawTime?.start && rawTime?.end) {
-        intervals = [{ start: parseTimeTo24h(rawTime.start), end: parseTimeTo24h(rawTime.end) }];
+        fallbackIntervals = [{ start: parseTimeTo24h(rawTime.start), end: parseTimeTo24h(rawTime.end) }];
       } else if (typeof rawTime === "string" && rawTime.includes("-")) {
         const parts = rawTime.split("-").map((s) => s.trim());
         if (parts.length === 2 && parts[0] && parts[1]) {
-          intervals = [{ start: parseTimeTo24h(parts[0]), end: parseTimeTo24h(parts[1]) }];
+          fallbackIntervals = [{ start: parseTimeTo24h(parts[0]), end: parseTimeTo24h(parts[1]) }];
         }
       }
+      fallbackIntervals = fallbackIntervals.filter((s) => s.start && s.end && s.start < s.end);
     }
 
-    intervals = intervals.filter((s) => s.start && s.end && s.start < s.end);
-
-    if (intervals.length === 0) {
+    if (clinicVideoIntervals.length === 0 && homeIntervals.length === 0 && fallbackIntervals.length === 0) {
       return success("Doctor has no availability time set for this day.", [], 200, { headers: corsHeaders });
     }
 
     const slots = [];
     const slotInterval = Math.max(5, Number(doctor.slot_interval_minutes) || 10);
+    const homeSlotInterval = Math.max(
+      5,
+      Number(doctor.home_slot_interval_minutes) || Number(doctor.slot_interval_minutes) || 30
+    );
 
-    intervals.forEach(({ start, end }) => {
-      let current = new Date(`1970-01-01T${start}:00`);
-      const endLimit = new Date(`1970-01-01T${end}:00`);
+    const pushIntervals = (list, intervalMins) => {
+      list.forEach(({ start, end }) => {
+        let current = new Date(`1970-01-01T${start}:00`);
+        const endLimit = new Date(`1970-01-01T${end}:00`);
 
-      while (current.getTime() + slotInterval * 60000 <= endLimit.getTime()) {
-        const time = current.toTimeString().slice(0, 5);
-        if (!slots.some((s) => s.time === time)) {
-          slots.push({ time, status: "available", duration: `${slotInterval} min` });
+        while (current.getTime() + intervalMins * 60000 <= endLimit.getTime()) {
+          const time = current.toTimeString().slice(0, 5);
+          if (!slots.some((s) => s.time === time)) {
+            slots.push({ time, status: "available", duration: `${intervalMins} min` });
+          }
+          current.setMinutes(current.getMinutes() + intervalMins);
         }
-        current.setMinutes(current.getMinutes() + slotInterval);
-      }
-    });
+      });
+    };
+
+    pushIntervals(clinicVideoIntervals, slotInterval);
+    pushIntervals(homeIntervals, homeSlotInterval);
+    pushIntervals(fallbackIntervals, slotInterval);
+    slots.sort((a, b) => a.time.localeCompare(b.time));
 
     const appointments = await sql`
       SELECT a.id, a.appointment_time::text AS appointment_time, a.status, a.disease_info, p.full_name AS patient_name

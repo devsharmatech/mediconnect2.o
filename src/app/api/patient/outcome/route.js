@@ -44,15 +44,31 @@ export async function POST(req) {
         }
 
         // ── Fetch consultation to resolve patient_id + care_episode_id ──
-        const { data: consultation, error: fetchErr } = await supabase
+        // Support both consultation.id and appointment_id (mobile app sends appointment_id)
+        let { data: consultation, error: fetchErr } = await supabase
             .from("consultations")
             .select("id, patient_id, care_episode_id, case_status, consultation_mode")
             .eq("id", consultation_id)
-            .single();
+            .maybeSingle();
 
-        if (fetchErr || !consultation) {
+        if (!consultation) {
+            const byAppt = await supabase
+                .from("consultations")
+                .select("id, patient_id, care_episode_id, case_status, consultation_mode")
+                .eq("appointment_id", consultation_id)
+                .order("created_at", { ascending: false })
+                .limit(1)
+                .maybeSingle();
+            if (byAppt.data) {
+                consultation = byAppt.data;
+            }
+        }
+
+        if (!consultation) {
             return failure("Consultation not found", null, 404);
         }
+
+        const resolvedConsultationId = consultation.id;
 
         // ── AUTHORIZATION: Only the owning patient can submit ──
         const authCheck = await requirePatientOwnership(req, consultation.patient_id);
@@ -76,7 +92,7 @@ export async function POST(req) {
         const { data: existing } = await supabase
             .from("consultation_outcome")
             .select("id")
-            .eq("consultation_id", consultation_id)
+            .eq("consultation_id", resolvedConsultationId)
             .gte("reported_at", `${today}T00:00:00`)
             .lte("reported_at", `${today}T23:59:59`);
 
@@ -88,7 +104,7 @@ export async function POST(req) {
         const { data: outcome, error } = await supabase
             .from("consultation_outcome")
             .insert({
-                consultation_id,
+                consultation_id: resolvedConsultationId,
                 patient_id,
                 improvement_status,
                 adherence: adherence || null,

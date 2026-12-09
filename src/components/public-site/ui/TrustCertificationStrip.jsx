@@ -140,10 +140,10 @@ export default function TrustCertificationStrip() {
             {tickerItems.map((item, idx) => (
               <div
                 key={idx}
-                className="flex flex-col items-center justify-center text-center w-36 sm:w-40 h-[84px] sm:h-[88px] p-2.5 rounded-none bg-white border border-[#DCE6EB] hover:border-[#1677A8] transition-all duration-300 shrink-0 group cursor-default select-none"
+                className="flex flex-col items-center justify-center text-center w-36 sm:w-40 h-[72px] sm:h-[76px] p-2.5 rounded-md bg-white border border-[#DCE6EB] hover:border-[#1677A8] transition-all duration-300 shrink-0 group cursor-default select-none"
               >
                 {item.image ? (
-                  <div className="h-7 sm:h-8 max-w-[110px] flex items-center justify-center mb-1 transition-all duration-300">
+                  <div className="h-7 sm:h-8 max-w-[110px] flex items-center justify-center mb-1.5 transition-all duration-300">
                     <img
                       src={item.image}
                       alt={item.title}
@@ -151,16 +151,13 @@ export default function TrustCertificationStrip() {
                     />
                   </div>
                 ) : (
-                  <div className="mb-1 flex items-center justify-center h-7 sm:h-8 text-slate-500 group-hover:text-[#1677A8] transition-colors">
+                  <div className="mb-1.5 flex items-center justify-center h-7 sm:h-8 text-slate-500 group-hover:text-[#1677A8] transition-colors">
                     {item.icon}
                   </div>
                 )}
-                <h4 className="text-[11px] sm:text-xs font-bold text-[#0B3A5B] leading-tight mb-0.5 line-clamp-1 group-hover:text-[#1677A8] transition-colors">
+                <h4 className="text-[11px] sm:text-xs font-bold text-[#0B3A5B] leading-tight line-clamp-1 group-hover:text-[#1677A8] transition-colors">
                   {item.title}
                 </h4>
-                <p className="text-[9px] sm:text-[10px] text-[#607580] leading-tight line-clamp-1">
-                  {item.subtitle}
-                </p>
               </div>
             ))}
           </div>

@@ -128,9 +128,17 @@ export async function POST(req) {
       return failure("appointment_id, new_date, new_time, and user_id are required.", null, 400, { headers: corsHeaders });
     }
 
+    await sql`
+      ALTER TABLE appointments
+      ADD COLUMN IF NOT EXISTS reschedule_count INTEGER DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS is_rescheduled BOOLEAN DEFAULT FALSE
+    `;
+
     // Authoritative check on AWS RDS: Does this appointment require payment?
     const [appointment] = await sql`
-      SELECT id, doctor_id, patient_id, appointment_type, payment_status, care_episode_id
+      SELECT id, doctor_id, patient_id, appointment_type, payment_status, care_episode_id,
+             status, COALESCE(reschedule_count, 0)::int AS reschedule_count,
+             COALESCE(is_rescheduled, FALSE) AS is_rescheduled
       FROM appointments
       WHERE id = ${appointment_id}
       LIMIT 1
@@ -138,6 +146,40 @@ export async function POST(req) {
 
     if (!appointment) {
       return failure("Appointment not found.", null, 404, { headers: corsHeaders });
+    }
+
+    const st = String(appointment.status || "").toLowerCase();
+    if (["in_progress", "ongoing", "live", "completed", "cancelled", "rejected"].includes(st)) {
+      return failure(
+        `Cannot reschedule an appointment that is ${st.replace(/_/g, " ")}.`,
+        { error_code: "APPOINTMENT_NOT_RESCHEDULABLE", status: st },
+        409,
+        { headers: corsHeaders }
+      );
+    }
+
+    const liveConsults = await sql`
+      SELECT id FROM consultations
+      WHERE appointment_id = ${appointment_id}
+        AND LOWER(COALESCE(case_status, '')) IN ('in_progress', 'ongoing', 'active', 'live')
+      LIMIT 1
+    `.catch(() => []);
+    if (liveConsults.length > 0) {
+      return failure(
+        "Cannot reschedule while the consultation is live.",
+        { error_code: "CONSULTATION_LIVE" },
+        409,
+        { headers: corsHeaders }
+      );
+    }
+
+    if (appointment.reschedule_count >= 1 || appointment.is_rescheduled) {
+      return failure(
+        "Each appointment can only be rescheduled once.",
+        { error_code: "RESCHEDULE_LIMIT_REACHED", reschedule_count: appointment.reschedule_count },
+        409,
+        { headers: corsHeaders }
+      );
     }
 
     const [doctor] = await sql`

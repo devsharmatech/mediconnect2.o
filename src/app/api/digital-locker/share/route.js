@@ -18,6 +18,14 @@ export async function POST(request) {
             return NextResponse.json({ success: false, error: "Missing required fields" }, { status: 400 });
         }
 
+        const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        if (!uuidRegex.test(String(doctor_id).trim())) {
+            return NextResponse.json(
+                { success: false, error: "Invalid doctor_id format. Must be a valid doctor UUID." },
+                { status: 400 }
+            );
+        }
+
         const expiryMinNum = parseInt(expiry_minutes) || 120;
         const expiresAt = new Date();
         expiresAt.setMinutes(expiresAt.getMinutes() + expiryMinNum);

@@ -9,7 +9,13 @@ export async function OPTIONS() {
 export async function POST(req) {
   try {
     const body = await req.json();
-    const { doctor_id, action, is_open, slot_interval_minutes } = body;
+    const {
+      doctor_id,
+      action,
+      is_open,
+      slot_interval_minutes,
+      home_slot_interval_minutes,
+    } = body;
 
     if (!doctor_id) {
       return failure("doctor_id is required", null, 400, { headers: corsHeaders });
@@ -17,7 +23,7 @@ export async function POST(req) {
 
     if (action === "get") {
       const rows = await sql`
-        SELECT is_open, slot_interval_minutes
+        SELECT is_open, slot_interval_minutes, home_slot_interval_minutes
         FROM doctor_details
         WHERE id = ${doctor_id}
         LIMIT 1
@@ -31,6 +37,7 @@ export async function POST(req) {
           is_open: openState,
           is_available: openState,
           slot_interval_minutes: Number(data?.slot_interval_minutes) || 10,
+          home_slot_interval_minutes: Number(data?.home_slot_interval_minutes) || 30,
         },
         200,
         { headers: corsHeaders }
@@ -60,17 +67,23 @@ export async function POST(req) {
 
     if (action === "set_interval") {
       const parsed = parseInt(slot_interval_minutes, 10);
-      const validInterval = !Number.isNaN(parsed) && parsed >= 5 ? parsed : 10;
+      const validInterval = !Number.isNaN(parsed) && parsed >= 5 ? parsed : null;
+      const parsedHome = parseInt(home_slot_interval_minutes, 10);
+      const validHomeInterval = !Number.isNaN(parsedHome) && parsedHome >= 5 ? parsedHome : null;
 
       await sql`
         UPDATE doctor_details
-        SET slot_interval_minutes = ${validInterval}
+        SET slot_interval_minutes = COALESCE(${validInterval}, slot_interval_minutes, 10),
+            home_slot_interval_minutes = COALESCE(${validHomeInterval}, home_slot_interval_minutes, 30)
         WHERE id = ${doctor_id}
       `;
 
       return success(
-        `Slot interval updated to ${validInterval} minutes`,
-        { slot_interval_minutes: validInterval },
+        "Slot intervals updated successfully",
+        {
+          slot_interval_minutes: validInterval,
+          home_slot_interval_minutes: validHomeInterval,
+        },
         200,
         { headers: corsHeaders }
       );
@@ -93,7 +106,7 @@ export async function GET(req) {
     }
 
     const rows = await sql`
-      SELECT is_open, slot_interval_minutes
+      SELECT is_open, slot_interval_minutes, home_slot_interval_minutes
       FROM doctor_details
       WHERE id = ${doctor_id}
       LIMIT 1
@@ -107,6 +120,7 @@ export async function GET(req) {
         is_open: openState,
         is_available: openState,
         slot_interval_minutes: Number(data?.slot_interval_minutes) || 10,
+        home_slot_interval_minutes: Number(data?.home_slot_interval_minutes) || 30,
       },
       200,
       { headers: corsHeaders }

@@ -39,6 +39,7 @@ export default function ManageSlots() {
   // ── Availability toggle state ──────────────────────────────────────────────
   const [isOpen, setIsOpen] = useState(false);
   const [slotInterval, setSlotInterval] = useState(10);
+  const [homeSlotInterval, setHomeSlotInterval] = useState(30);
   const [toggleLoading, setToggleLoading] = useState(false);
   const [blockedAppointments, setBlockedAppointments] = useState([]);
   const [showBlockedModal, setShowBlockedModal] = useState(false);
@@ -84,6 +85,7 @@ export default function ManageSlots() {
       if (json.success) {
         setIsOpen(json.data?.is_open ?? false);
         setSlotInterval(json.data?.slot_interval_minutes ?? 10);
+        setHomeSlotInterval(json.data?.home_slot_interval_minutes ?? 30);
       }
     } catch (err) {
       console.error('Failed to load availability:', err);
@@ -152,13 +154,35 @@ export default function ManageSlots() {
       });
       const json = await res.json();
       if (json.success) {
-        toast.success(`Slot interval updated to ${interval}m`);
+        toast.success(`Clinic/Video slot interval updated to ${interval}m`);
         if (selectedDate) {
           fetchSlots(selectedDate);
         }
       }
     } catch (err) {
       console.error('Failed to update interval:', err);
+    }
+  };
+
+  const handleHomeIntervalChange = async (interval) => {
+    const userId = typeof window !== 'undefined' ? localStorage.getItem('userId') : null;
+    if (!userId) return;
+    setHomeSlotInterval(interval);
+    try {
+      const res = await fetch('/api/doctor/availability', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ doctor_id: userId, action: 'set_interval', home_slot_interval_minutes: interval }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        toast.success(`Home Visit slot interval updated to ${interval}m`);
+        if (selectedDate) {
+          fetchSlots(selectedDate);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to update home visit interval:', err);
     }
   };
 
@@ -850,23 +874,44 @@ export default function ManageSlots() {
             </div>
 
             {/* Slot Interval Section */}
-            <div className="flex flex-col gap-1.5 shrink-0">
-              <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Slot Interval</p>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {[5, 10, 15, 20, 30, 45, 60].map((mins) => (
-                  <button
-                    key={mins}
-                    onClick={() => handleIntervalChange(mins)}
-                    className={`px-2.5 py-1 rounded-md text-xs sm:text-sm font-medium transition-colors border cursor-pointer ${slotInterval === mins
-                      ? 'bg-[#0067A1] text-white border-[#0067A1]'
-                      : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-800'
-                    }`}
-                  >
-                    {mins}m
-                  </button>
-                ))}
+            <div className="flex flex-col gap-3 shrink-0">
+              <div className="flex flex-col gap-1.5">
+                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Clinic &amp; Video Slot Interval</p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[5, 10, 15, 20, 30, 45, 60].map((mins) => (
+                    <button
+                      key={mins}
+                      onClick={() => handleIntervalChange(mins)}
+                      className={`px-2.5 py-1 rounded-md text-xs sm:text-sm font-medium transition-colors border cursor-pointer ${slotInterval === mins
+                        ? 'bg-[#0067A1] text-white border-[#0067A1]'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-800'
+                      }`}
+                    >
+                      {mins}m
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[10px] text-slate-400">Applies to Clinic &amp; Video consultation slots (5–60 min).</p>
               </div>
-              <p className="text-[10px] text-slate-400">Duration applies to future unbooked consultation slots across all modes (5–60 min).</p>
+
+              <div className="flex flex-col gap-1.5 pt-2 border-t border-emerald-200/70">
+                <p className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider">Home Visit Slot Interval</p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[20, 25, 30, 35, 40, 60].map((mins) => (
+                    <button
+                      key={mins}
+                      onClick={() => handleHomeIntervalChange(mins)}
+                      className={`px-2.5 py-1 rounded-md text-xs sm:text-sm font-medium transition-colors border cursor-pointer ${homeSlotInterval === mins
+                        ? 'bg-[#059669] text-white border-[#059669]'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-400 hover:text-emerald-800'
+                      }`}
+                    >
+                      {mins}m
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[10px] text-slate-400">Separate slot gap for Home Visit appointments (20–60 min).</p>
+              </div>
             </div>
           </div>
         </div>

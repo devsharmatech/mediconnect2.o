@@ -342,6 +342,7 @@ export default function DoctorProfile() {
   const [isApprovedDoctor, setIsApprovedDoctor] = useState(true);
   const [onboardingStatus, setOnboardingStatus] = useState("approved");
   const [slotIntervalMinutes, setSlotIntervalMinutes] = useState(15);
+  const [homeSlotIntervalMinutes, setHomeSlotIntervalMinutes] = useState(30);
 
   const [stats, setStats] = useState({
     totalAppointments: 0,
@@ -520,6 +521,9 @@ export default function DoctorProfile() {
       setIsApprovedDoctor(approvedFlag);
       if (details.slot_interval_minutes && [5, 10, 15, 20, 30, 45, 60].includes(Number(details.slot_interval_minutes))) {
         setSlotIntervalMinutes(Number(details.slot_interval_minutes));
+      }
+      if (details.home_slot_interval_minutes && Number(details.home_slot_interval_minutes) >= 5) {
+        setHomeSlotIntervalMinutes(Number(details.home_slot_interval_minutes));
       }
 
       // Parse available_time fallback
@@ -1378,6 +1382,7 @@ export default function DoctorProfile() {
         second_booking_discount_value: profile.secondBookingDiscountValue,
         additional_clinics: profile.additionalClinics,
         slot_interval_minutes: slotIntervalMinutes,
+        home_slot_interval_minutes: homeSlotIntervalMinutes,
       };
 
       const res = await api.put("/profile/doctor/basic-update", payload);
@@ -1413,6 +1418,7 @@ export default function DoctorProfile() {
     weeklyAvailability,
     enabledModes,
     slotIntervalMinutes,
+    homeSlotIntervalMinutes,
   ]);
 
   if (isLoading && !profile.name) {
@@ -1520,10 +1526,10 @@ export default function DoctorProfile() {
           </div>
         </div>
 
-        {/* Main 2-Column Responsive Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-5">
-          {/* Left Main Form Column */}
-          <div className="lg:col-span-2 space-y-3 sm:space-y-5">
+        {/* Main Full-Width Responsive Layout */}
+        <div className="grid grid-cols-1 gap-3 sm:gap-5">
+          {/* Main Form Column */}
+          <div className="w-full space-y-3 sm:space-y-5">
             {/* Screen 15 Notice Banner */}
             <div className="bg-sky-50 border border-sky-200 rounded-xl p-3 sm:p-4 text-xs text-slate-700 flex items-start gap-2.5">
               <FaInfoCircle className="w-4 h-4 text-[#0067A1] shrink-0 mt-0.5" />
@@ -2210,6 +2216,30 @@ export default function DoctorProfile() {
                           slotIntervalMinutes === mins
                             ? "bg-[#0067A1] text-white"
                             : "text-slate-600 hover:bg-white"
+                        }`}
+                      >
+                        {mins}m
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Home Visit Slot Duration Selector (20m, 25m, 30m, 35m, 40m, 60m) */}
+                  <div className="flex items-center gap-1 bg-emerald-50/70 px-2 py-1 rounded-md border border-emerald-200">
+                    <FaClock className="w-3 h-3 text-[#059669]" />
+                    <span className="text-[11px] font-semibold text-emerald-800 mr-1">Home Slot:</span>
+                    {[20, 25, 30, 35, 40, 60].map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => {
+                          if (!isApprovedDoctor) return;
+                          if (!isEditing) setIsEditing(true);
+                          setHomeSlotIntervalMinutes(mins);
+                        }}
+                        className={`px-1.5 py-0.5 rounded text-[11px] font-bold transition-colors ${
+                          homeSlotIntervalMinutes === mins
+                            ? "bg-[#059669] text-white"
+                            : "text-emerald-800 hover:bg-white"
                         }`}
                       >
                         {mins}m
@@ -3132,8 +3162,8 @@ export default function DoctorProfile() {
 
           </div>
 
-          {/* Right Summary Column */}
-          <div className="space-y-3 sm:space-y-5">
+          {/* Summary Cards Row */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-5">
             {/* Profile Avatar Card */}
             <div className="bg-white rounded-xl border border-slate-200 p-3 sm:p-5 text-center space-y-3 sm:space-y-4">
               <div className="relative w-28 h-28 mx-auto">

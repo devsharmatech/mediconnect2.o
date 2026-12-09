@@ -47,6 +47,7 @@ export async function PUT(req) {
       second_booking_discount_value,
       additional_clinics,
       slot_interval_minutes,
+      home_slot_interval_minutes,
       is_video_enabled,
       is_clinic_enabled,
       is_home_enabled,
@@ -68,6 +69,7 @@ export async function PUT(req) {
         ADD COLUMN IF NOT EXISTS second_booking_discount_type TEXT DEFAULT 'none',
         ADD COLUMN IF NOT EXISTS second_booking_discount_value NUMERIC DEFAULT 0,
         ADD COLUMN IF NOT EXISTS slot_interval_minutes INTEGER DEFAULT 15,
+        ADD COLUMN IF NOT EXISTS home_slot_interval_minutes INTEGER DEFAULT 30,
         ADD COLUMN IF NOT EXISTS allowed_to_consult BOOLEAN DEFAULT true,
         ADD COLUMN IF NOT EXISTS is_video_enabled BOOLEAN DEFAULT true,
         ADD COLUMN IF NOT EXISTS is_clinic_enabled BOOLEAN DEFAULT true,
@@ -100,6 +102,17 @@ export async function PUT(req) {
       const parsedInterval = Number(slot_interval_minutes);
       if (validIntervals.includes(parsedInterval)) {
         updateData.slot_interval_minutes = parsedInterval;
+      }
+    }
+
+    if (home_slot_interval_minutes !== undefined) {
+      const validHomeIntervals = [20, 25, 30, 35, 40, 60];
+      const parsedHomeInterval = Number(home_slot_interval_minutes);
+      if (
+        validHomeIntervals.includes(parsedHomeInterval) ||
+        (!Number.isNaN(parsedHomeInterval) && parsedHomeInterval >= 5 && parsedHomeInterval <= 180)
+      ) {
+        updateData.home_slot_interval_minutes = parsedHomeInterval;
       }
     }
 
