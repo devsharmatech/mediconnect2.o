@@ -10,7 +10,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import { logoutUser } from "@/lib/authHelpers";
-import { generateDeviceToken } from "@/lib/firebaseClient";
+import { requestPushDeviceToken } from "@/lib/firebaseClient";
 
 // ─── Delete Account Modal ─────────────────────────────────────────────────────
 function DeleteAccountModal({ userId, onClose }) {
@@ -120,12 +120,17 @@ export default function SettingsPage() {
     if (key === "push" && nextValue) {
       setSavingNotifications(true);
       try {
-        const token = await generateDeviceToken();
-        if (!token) {
-          toast.error("Please allow browser notification permission to enable Push Notifications.");
+        // Trigger browser permission prompt directly from user click if not yet asked
+        if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
+          await Notification.requestPermission();
+        }
+        const pushRes = await requestPushDeviceToken();
+        if (!pushRes.token) {
+          toast.error(pushRes.message || "Please allow browser notification permission to enable Push Notifications.");
           setSavingNotifications(false);
           return;
         }
+        const token = pushRes.token;
         if (userId) {
           const fcmRes = await fetch("/api/mobileapi/save-fcm-token", {
             method: "POST",
