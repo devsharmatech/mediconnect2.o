@@ -104,7 +104,12 @@ export async function POST(req) {
         UPDATE appointments
         SET status = 'expired', updated_at = NOW()
         WHERE patient_id = ${patient_id}
-          AND status IN ('booked', 'freezed')
+          AND status IN ('booked', 'freezed', 'confirmed', 'approved')
+          AND NOT EXISTS (
+            SELECT 1 FROM prescriptions pr
+            WHERE pr.appointment_id = appointments.id
+              AND (pr.is_draft IS NULL OR pr.is_draft = false)
+          )
           AND (extended_until IS NULL OR extended_until < (NOW() AT TIME ZONE 'Asia/Kolkata'))
           AND (
             -- Video calls expire 30 minutes after slot if unextended
@@ -309,6 +314,10 @@ export async function POST(req) {
         clinic_address: a.clinic_address,
         screening_id: a.screening_id,
         care_episode_id: a.care_episode_id,
+        is_follow_up: Boolean(a.is_follow_up),
+        follow_up_parent_id: a.follow_up_parent_id || null,
+        reschedule_count: Number(a.reschedule_count || 0),
+        is_rescheduled: Boolean(a.is_rescheduled),
         created_at: a.created_at,
         updated_at: a.updated_at,
         prescription: matchedRx
