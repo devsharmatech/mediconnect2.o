@@ -1,6 +1,7 @@
 "use server";
 
 import sql from "@/lib/db";
+import { extractRawFollowUpDateStr, parseFollowUpDate } from "@/lib/followupPricing";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const isValidUUID = (id) => typeof id === "string" && UUID_REGEX.test(id.trim());
@@ -230,50 +231,8 @@ export async function checkDoctorFollowupAndPricingAction({ patient_id, doctor_i
 
       if (rxRows.length > 0) {
         for (const rx of rxRows) {
-          let followUpObj = rx.follow_up;
-          if (typeof followUpObj === "string") {
-            try { followUpObj = JSON.parse(followUpObj); } catch { followUpObj = null; }
-          }
-          let templateData = rx.template_data;
-          if (typeof templateData === "string") {
-            try { templateData = JSON.parse(templateData); } catch { templateData = null; }
-          }
-
-          const rawDateStr = 
-            followUpObj?.date || 
-            followUpObj?.return_after || 
-            followUpObj?.next_appointment_date || 
-            followUpObj?.review_after ||
-            templateData?.['FOLLOW-UP__return_after'] ||
-            templateData?.['FOLLOW-UP__date'] ||
-            templateData?.['FOLLOW-UP:__return_after'] ||
-            null;
-
-          if (!rawDateStr) continue;
-
-          let targetDate = null;
-          const trimmedStr = String(rawDateStr).trim();
-
-          if (/^\d{4}-\d{2}-\d{2}/.test(trimmedStr)) {
-            const d = new Date(trimmedStr);
-            if (!isNaN(d.getTime())) {
-              targetDate = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
-            }
-          } else if (/^\d{1,2}[\/-]\d{1,2}[\/-]\d{4}/.test(trimmedStr)) {
-            const parts = trimmedStr.split(/[\/-]/);
-            if (parts.length === 3) {
-              const d = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]), 23, 59, 59, 999);
-              if (!isNaN(d.getTime())) targetDate = d;
-            }
-          } else {
-            const matchDays = trimmedStr.match(/(\d+)\s*(day|days|din)/i);
-            if (matchDays) {
-              const days = parseInt(matchDays[1], 10);
-              const rxCreated = new Date(rx.created_at || Date.now());
-              targetDate = new Date(rxCreated.getTime() + days * 24 * 60 * 60 * 1000);
-              targetDate.setHours(23, 59, 59, 999);
-            }
-          }
+          const rawDateStr = extractRawFollowUpDateStr(rx);
+          const targetDate = parseFollowUpDate(rawDateStr, rx.created_at);
 
           if (targetDate && !isNaN(targetDate.getTime())) {
             const now = new Date();

@@ -626,6 +626,7 @@ function VideoCall({ appointmentId, userId, role }) {
     if (leaveInProgressRef.current) return;
     leaveInProgressRef.current = true;
 
+    const wasJoined = joined;
     try {
       const client = clientRef.current;
       if (client) {
@@ -644,7 +645,15 @@ function VideoCall({ appointmentId, userId, role }) {
         try { await client.leave(); } catch {}
         clientRef.current = null;
 
-        if (joined && showToast) toast("Call ended", { icon: "📞" });
+        if (wasJoined && showToast) toast("Call ended", { icon: "📞" });
+      }
+
+      if (wasJoined && showToast && role === "doctor" && appointmentId && user?.id) {
+        fetch("/api/appointment/video-call/end", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ appointment_id: appointmentId, doctor_id: user.id }),
+        }).catch(() => {});
       }
 
       remoteUsersRef.current.clear();

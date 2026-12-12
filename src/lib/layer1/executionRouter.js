@@ -6,6 +6,7 @@
  */
 
 import sql from "@/lib/db";
+import { extractRawFollowUpDateStr, parseFollowUpDate } from "@/lib/followupPricing";
 import { createCareEpisode } from "./careEpisodeService";
 import { updateConsultationStatus } from "./consultationStateMachine";
 import { dispatchService } from "./serviceDispatcher";
@@ -16,7 +17,7 @@ import { initializeConsultation } from "./consultationService";
 import { logAudit } from "./auditLogger";
 import { insertOutboxEvent } from "./eventOutbox";
 import { evaluateCTA, updateEngagementProfile, trackSignal } from "./engagementEngine";
-import { sendAppointmentUpdateAlert, formatDoctorName, formatWhatsAppDate } from "@/lib/sms";
+import { sendAppointmentUpdateAlert, formatDoctorName, formatWhatsAppDate, formatWhatsAppTime } from "@/lib/sms";
 import { sendPushAndInAppNotification } from "../notificationHelper";
 import { calculateBookingFinancialQuote, freezeBookingFinancialSnapshot, postAppointmentCompletionLedger } from "../doctorFinancialEngine";
 import { initiateRefund } from "./refundEngine";
@@ -143,48 +144,8 @@ async function executeBookAppointment(payload, actorId, careEpisodeId) {
       let validParentId = null;
 
       for (const rx of rxRows) {
-        let followUpObj = rx.follow_up;
-        if (typeof followUpObj === "string") {
-          try { followUpObj = JSON.parse(followUpObj); } catch { followUpObj = null; }
-        }
-        let templateData = rx.template_data;
-        if (typeof templateData === "string") {
-          try { templateData = JSON.parse(templateData); } catch { templateData = null; }
-        }
-
-        const rawDateStr = 
-          followUpObj?.date || 
-          followUpObj?.return_after || 
-          followUpObj?.next_appointment_date || 
-          followUpObj?.review_after ||
-          templateData?.['FOLLOW-UP__return_after'] ||
-          templateData?.['FOLLOW-UP__date'] ||
-          templateData?.['FOLLOW-UP:__return_after'] ||
-          null;
-
-        if (!rawDateStr) continue;
-
-        let targetDate = null;
-        const trimmedStr = String(rawDateStr).trim();
-
-        if (/^\d{4}-\d{2}-\d{2}/.test(trimmedStr)) {
-          const d = new Date(trimmedStr);
-          if (!isNaN(d.getTime())) targetDate = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
-        } else if (/^\d{1,2}[\/-]\d{1,2}[\/-]\d{4}/.test(trimmedStr)) {
-          const parts = trimmedStr.split(/[\/-]/);
-          if (parts.length === 3) {
-            const d = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]), 23, 59, 59, 999);
-            if (!isNaN(d.getTime())) targetDate = d;
-          }
-        } else {
-          const matchDays = trimmedStr.match(/(\d+)\s*(day|days|din)/i);
-          if (matchDays) {
-            const days = parseInt(matchDays[1], 10);
-            const rxCreated = new Date(rx.created_at || Date.now());
-            targetDate = new Date(rxCreated.getTime() + days * 24 * 60 * 60 * 1000);
-            targetDate.setHours(23, 59, 59, 999);
-          }
-        }
+        const rawDateStr = extractRawFollowUpDateStr(rx);
+        const targetDate = parseFollowUpDate(rawDateStr, rx.created_at);
 
         if (targetDate && !isNaN(targetDate.getTime()) && Date.now() <= targetDate.getTime()) {
           // Check if already used
@@ -449,13 +410,14 @@ async function executeBookAppointment(payload, actorId, careEpisodeId) {
       const patientName = patientDetailsRows[0]?.full_name || "Patient";
       const doctorDisplayName = formatDoctorName(doctorDetails?.full_name || "Doctor");
       const readableAptDate = formatWhatsAppDate(appointment_date);
+      const readableAptTime = formatWhatsAppTime(appointment_time);
       const phoneNumber = patientUsers[0]?.phone_number;
 
       // 1. In-App & FCM Push Notification for Patient (Pending doctor approval)
       await sendPushAndInAppNotification({
         user_id: patient_id,
         title: "Appointment Request Received",
-        message: `Your appointment request with ${doctorDisplayName} on ${readableAptDate} at ${appointment_time} has been received and is pending doctor confirmation.`,
+        message: `Your appointment request with ${doctorDisplayName} on ${readableAptDate} at ${readableAptTime} has been received and is pending doctor confirmation.`,
         type: "appointment_booked",
         metadata: { appointment_id: appointment.id, doctor_id, doctor_name: doctorDisplayName }
       });
@@ -464,7 +426,7 @@ async function executeBookAppointment(payload, actorId, careEpisodeId) {
       await sendPushAndInAppNotification({
         user_id: doctor_id,
         title: "New Appointment Booked",
-        message: `New appointment booked with ${patientName} on ${readableAptDate} at ${appointment_time}.`,
+        message: `New appointment booked with ${patientName} on ${readableAptDate} at ${readableAptTime}.`,
         type: "appointment_booked",
         metadata: { appointment_id: appointment.id, patient_id, patient_name: patientName }
       });
@@ -830,7 +792,10 @@ async function executeUpdateAppointmentStatus(payload, actorId) {
       const doctorDetails = await sql`SELECT full_name FROM doctor_details WHERE id = ${appointment.doctor_id} LIMIT 1`;
 
       const patientName = patientDetails[0]?.full_name || "Patient";
-      const doctorName = doctorDetails[0]?.full_name || "Doctor";
+      const rawDoctorName = doctorDetails[0]?.full_name || "Doctor";
+      const doctorDisplayName = formatDoctorName(rawDoctorName);
+      const readableDate = formatWhatsAppDate(appointment.appointment_date);
+      const readableTime = formatWhatsAppTime(appointment.appointment_time);
       const phoneNumber = patientUsers[0]?.phone_number;
 
       // In-App & FCM Push Notification for Patient upon Doctor Decision
@@ -838,9 +803,9 @@ async function executeUpdateAppointmentStatus(payload, actorId) {
         await sendPushAndInAppNotification({
           user_id: appointment.patient_id,
           title: "Appointment Confirmed!",
-          message: `Dr. ${doctorName} has confirmed your appointment on ${appointment.appointment_date} at ${appointment.appointment_time}.`,
+          message: `${doctorDisplayName} has confirmed your appointment on ${readableDate} at ${readableTime}.`,
           type: "appointment_confirmed",
-          metadata: { appointment_id: appointment.id, doctor_id: appointment.doctor_id, doctor_name: doctorName }
+          metadata: { appointment_id: appointment.id, doctor_id: appointment.doctor_id, doctor_name: doctorDisplayName }
         });
       } else if (status === "rejected") {
         const refundNote = autoRefund?.success
@@ -849,9 +814,9 @@ async function executeUpdateAppointmentStatus(payload, actorId) {
         await sendPushAndInAppNotification({
           user_id: appointment.patient_id,
           title: "Appointment Not Accepted - Refund Initiated",
-          message: `Your appointment request with Dr. ${doctorName} for ${appointment.appointment_date} could not be accepted.${refundNote}`,
+          message: `Your appointment request with ${doctorDisplayName} for ${readableDate} could not be accepted.${refundNote}`,
           type: "appointment_rejected",
-          metadata: { appointment_id: appointment.id, doctor_id: appointment.doctor_id, doctor_name: doctorName, refund: autoRefund }
+          metadata: { appointment_id: appointment.id, doctor_id: appointment.doctor_id, doctor_name: doctorDisplayName, refund: autoRefund }
         });
       }
 
@@ -862,9 +827,9 @@ async function executeUpdateAppointmentStatus(payload, actorId) {
           status_type: whatsappStatusType,
           appointment_code: "MCAPT-" + String(appointment.id).slice(0, 8).toUpperCase(),
           patient_name: patientName,
-          doctor_or_service: "Dr. " + doctorName,
-          date: appointment.appointment_date,
-          time: appointment.appointment_time,
+          doctor_or_service: doctorDisplayName,
+          date: readableDate,
+          time: readableTime,
           location_or_mode: (appointment.appointment_type === "video_call" || appointment.appointment_type === "video_consultation" || appointment.appointment_type === "video") ? "Video Call" : (appointment.appointment_type === "home_visit" ? "Home Visit" : "Clinic Visit"),
           patient_id: appointment.patient_id
         });
@@ -1107,17 +1072,19 @@ async function executeCancelAppointment(payload, actorId) {
   const updatedAppointment = updatedRows[0];
 
   try {
+    const cancelDate = formatWhatsAppDate(appointment.appointment_date);
+    const cancelTime = formatWhatsAppTime(appointment.appointment_time);
     await sendPushAndInAppNotification({
       user_id: appointment.doctor_id,
       title: "Appointment Cancelled",
-      message: `Appointment for ${appointment.appointment_date} at ${appointment.appointment_time} has been cancelled.`,
+      message: `Appointment for ${cancelDate} at ${cancelTime} has been cancelled.`,
       type: "appointment_cancelled",
       metadata: { appointment_id, by_user: actorId }
     });
     await sendPushAndInAppNotification({
       user_id: appointment.patient_id,
       title: "Appointment Cancelled",
-      message: `Your appointment for ${appointment.appointment_date} at ${appointment.appointment_time} has been cancelled.`,
+      message: `Your appointment for ${cancelDate} at ${cancelTime} has been cancelled.`,
       type: "appointment_cancelled",
       metadata: { appointment_id, by_user: actorId }
     });

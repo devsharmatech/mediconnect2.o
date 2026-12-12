@@ -290,7 +290,11 @@ export function formatDoctorName(name) {
 export function formatWhatsAppDate(dateStr) {
     if (!dateStr) return "";
     try {
-        const parts = dateStr.trim().split("-");
+        const normalized =
+            dateStr instanceof Date
+                ? `${dateStr.getFullYear()}-${String(dateStr.getMonth() + 1).padStart(2, "0")}-${String(dateStr.getDate()).padStart(2, "0")}`
+                : String(dateStr).trim().split("T")[0];
+        const parts = normalized.split("-");
         if (parts.length === 3) {
             const year = parseInt(parts[0], 10);
             const monthIndex = parseInt(parts[1], 10) - 1;

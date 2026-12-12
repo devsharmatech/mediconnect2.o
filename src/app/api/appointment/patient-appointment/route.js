@@ -100,6 +100,21 @@ export async function POST(req) {
     // Auto-expire appointments whose scheduled slot has passed (respecting extensions and clinic vs video)
     await ensureAppointmentFollowupCols();
     try {
+      // Ensure any appointment with a finalized prescription is marked 'completed'
+      await sql`
+        UPDATE appointments
+        SET status = 'completed',
+            completed_at = COALESCE(completed_at, NOW()),
+            updated_at = NOW()
+        WHERE patient_id = ${patient_id}
+          AND status NOT IN ('completed', 'cancelled', 'rejected')
+          AND id IN (
+            SELECT appointment_id FROM prescriptions
+            WHERE appointment_id IS NOT NULL
+              AND (is_draft IS NULL OR is_draft = false)
+          )
+      `;
+
       await sql`
         UPDATE appointments
         SET status = 'expired', updated_at = NOW()

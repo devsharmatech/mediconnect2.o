@@ -10,6 +10,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import { logoutUser } from "@/lib/authHelpers";
+import { generateDeviceToken } from "@/lib/firebaseClient";
 
 // ─── Delete Account Modal ─────────────────────────────────────────────────────
 function DeleteAccountModal({ userId, onClose }) {
@@ -93,7 +94,7 @@ export default function SettingsPage() {
   const router = useRouter();
   const [userId, setUserId] = useState(null);
   const [userPhone, setUserPhone] = useState("");
-  const [notifications, setNotifications] = useState({ email: true, sms: true, appointment_reminders: true, health_tips: false });
+  const [notifications, setNotifications] = useState({ push: false, email: true, sms: true, appointment_reminders: true, health_tips: false });
   const [savingNotifications, setSavingNotifications] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const notifTimerRef = useRef(null);
@@ -106,12 +107,50 @@ export default function SettingsPage() {
     // Load saved notification preferences
     const saved = localStorage.getItem("notificationPrefs");
     if (saved) {
-      try { setNotifications(JSON.parse(saved)); } catch { /* ignore */ }
+      try {
+        const parsed = JSON.parse(saved);
+        setNotifications((prev) => ({ ...prev, ...parsed }));
+      } catch { /* ignore */ }
     }
   }, []);
 
-  const handleToggleNotification = (key) => {
-    const updated = { ...notifications, [key]: !notifications[key] };
+  const handleToggleNotification = async (key) => {
+    const nextValue = !notifications[key];
+
+    if (key === "push" && nextValue) {
+      setSavingNotifications(true);
+      try {
+        const token = await generateDeviceToken();
+        if (!token) {
+          toast.error("Please allow browser notification permission to enable Push Notifications.");
+          setSavingNotifications(false);
+          return;
+        }
+        if (userId) {
+          const fcmRes = await fetch("/api/mobileapi/save-fcm-token", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ user_id: userId, fcm_token: token }),
+          });
+          const fcmJson = await fcmRes.json().catch(() => null);
+          if (!fcmRes.ok || !fcmJson?.success) {
+            toast.error(fcmJson?.message || "Failed to register this device for push notifications.");
+            setSavingNotifications(false);
+            return;
+          }
+        }
+        localStorage.setItem("fcm_token", token);
+        toast.success("Push notifications enabled & device token updated");
+      } catch {
+        toast.error("Could not register device with Firebase.");
+        setSavingNotifications(false);
+        return;
+      } finally {
+        setSavingNotifications(false);
+      }
+    }
+
+    const updated = { ...notifications, [key]: nextValue };
     setNotifications(updated);
 
     // Debounce save
@@ -163,9 +202,20 @@ export default function SettingsPage() {
   );
 
   const Toggle = ({ enabled, onChange, saving }) => (
-    <button onClick={onChange}
-      className={`relative w-12 h-6 rounded-full transition-all duration-300 focus:outline-none ${enabled ? "bg-[#0067A1]" : "bg-gray-200"} ${saving ? "opacity-70" : ""}`}>
-      <span className={`absolute top-1 w-4 h-4 rounded-full bg-white shadow transition-all duration-300 ${enabled ? "left-7" : "left-1"}`} />
+    <button
+      type="button"
+      role="switch"
+      aria-checked={Boolean(enabled)}
+      onClick={onChange}
+      className={`relative inline-flex items-center shrink-0 w-11 h-6 p-0.5 rounded-full transition-colors duration-200 focus:outline-none cursor-pointer ${
+        enabled ? "bg-[#0067A1]" : "bg-gray-200"
+      } ${saving ? "opacity-70" : ""}`}
+    >
+      <span
+        className={`inline-block w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${
+          enabled ? "translate-x-5" : "translate-x-0"
+        }`}
+      />
     </button>
   );
 
@@ -211,17 +261,18 @@ export default function SettingsPage() {
         {/* Notifications */}
         <Section title="Notifications">
           {[
+            { key: "push", title: "Push Notifications", desc: "Instant alerts on this device via Google Firebase" },
             { key: "email", title: "Email Notifications", desc: "Appointment confirmations & updates via email" },
             { key: "sms", title: "SMS Notifications", desc: "Reminders and alerts via text message" },
             { key: "appointment_reminders", title: "Appointment Reminders", desc: "Get notified 1 hour before your appointment" },
             { key: "health_tips", title: "Health Tips & Articles", desc: "Weekly personalised health content" },
           ].map(({ key, title, desc }) => (
-            <div key={key} className="flex items-center justify-between px-6 py-4 hover:bg-gray-50 transition-colors">
-              <div className="flex items-center gap-4">
-                <div className="w-10 h-10 bg-green-500 rounded-xl flex items-center justify-center flex-shrink-0">
+            <div key={key} className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 hover:bg-gray-50 transition-colors">
+              <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
+                <div className="w-10 h-10 bg-green-500 rounded-xl flex items-center justify-center shrink-0">
                   <FaBell className="w-4 h-4 text-white" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm font-medium text-gray-900">{title}</p>
                   <p className="text-xs text-gray-500 mt-0.5">{desc}</p>
                 </div>

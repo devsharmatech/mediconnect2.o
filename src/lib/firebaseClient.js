@@ -50,7 +50,10 @@ export async function generateDeviceToken() {
   try {
     const permission = await Notification.requestPermission();
     if (permission !== "granted") return null;
-    const registration = await navigator.serviceWorker.ready;
+    let registration = await navigator.serviceWorker.getRegistration("/firebase-messaging-sw.js");
+    if (!registration) {
+      registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
+    }
     const { getToken } = await import("firebase/messaging");
     return await getToken(messaging, {
       vapidKey: process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY,

@@ -6,9 +6,10 @@ function parseFeeVal(val) {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
-function parseFollowUpDate(rawDateStr, createdAt) {
-  if (!rawDateStr) return null;
+export function parseFollowUpDate(rawDateStr, createdAt) {
+  if (rawDateStr === null || rawDateStr === undefined) return null;
   const trimmedStr = String(rawDateStr).trim();
+  if (!trimmedStr) return null;
   let targetDate = null;
 
   if (/^\d{4}-\d{2}-\d{2}/.test(trimmedStr)) {
@@ -24,11 +25,30 @@ function parseFollowUpDate(rawDateStr, createdAt) {
     }
   } else {
     const matchDays = trimmedStr.match(/(\d+)\s*(day|days|din)/i);
+    const matchWeeks = trimmedStr.match(/(\d+)\s*(week|weeks|wk|wks|hafta)/i);
+    const matchMonths = trimmedStr.match(/(\d+)\s*(month|months|mo|mos|mahina)/i);
+    const matchPlainNum = trimmedStr.match(/^\d+$/);
+
+    let offsetDays = null;
     if (matchDays) {
-      const days = parseInt(matchDays[1], 10);
+      offsetDays = parseInt(matchDays[1], 10);
+    } else if (matchWeeks) {
+      offsetDays = parseInt(matchWeeks[1], 10) * 7;
+    } else if (matchMonths) {
+      offsetDays = parseInt(matchMonths[1], 10) * 30;
+    } else if (matchPlainNum) {
+      offsetDays = parseInt(matchPlainNum[0], 10);
+    }
+
+    if (offsetDays !== null && offsetDays >= 0) {
       const rxCreated = new Date(createdAt || Date.now());
-      targetDate = new Date(rxCreated.getTime() + days * 24 * 60 * 60 * 1000);
+      targetDate = new Date(rxCreated.getTime() + offsetDays * 24 * 60 * 60 * 1000);
       targetDate.setHours(23, 59, 59, 999);
+    } else {
+      const parsed = new Date(trimmedStr);
+      if (!Number.isNaN(parsed.getTime()) && parsed.getFullYear() >= 2000) {
+        targetDate = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 23, 59, 59, 999);
+      }
     }
   }
 
@@ -85,6 +105,51 @@ export function buildDoctorFeesMap(doctorDetails) {
   };
 }
 
+export function extractRawFollowUpDateStr(rx) {
+  let followUpObj = rx?.follow_up;
+  let rawFollowUpFallback = null;
+  if (typeof followUpObj === "string") {
+    const trimmedFu = followUpObj.trim();
+    try {
+      followUpObj = JSON.parse(trimmedFu);
+      if (typeof followUpObj === "string") {
+        rawFollowUpFallback = followUpObj;
+        followUpObj = null;
+      }
+    } catch {
+      rawFollowUpFallback = trimmedFu || null;
+      followUpObj = null;
+    }
+  }
+  let templateData = rx?.template_data;
+  if (typeof templateData === "string") {
+    try {
+      templateData = JSON.parse(templateData);
+    } catch {
+      templateData = null;
+    }
+  }
+
+  return (
+    followUpObj?.date ||
+    followUpObj?.return_after ||
+    followUpObj?.next_appointment_date ||
+    followUpObj?.review_after ||
+    followUpObj?.review_after_days ||
+    followUpObj?.follow_up_date ||
+    followUpObj?.followup_date ||
+    rawFollowUpFallback ||
+    templateData?.["FOLLOW-UP__return_after"] ||
+    templateData?.["FOLLOW-UP__date"] ||
+    templateData?.["FOLLOW-UP:__return_after"] ||
+    templateData?.["FOLLOW-UP:__date"] ||
+    templateData?.["FOLLOW-UP__review_after"] ||
+    templateData?.["FOLLOW-UP__follow_up_date"] ||
+    templateData?.["FOLLOW-UP__info"] ||
+    null
+  );
+}
+
 export async function evaluateDoctorFollowupAndPricing({
   doctorId,
   patientId,
@@ -119,33 +184,7 @@ export async function evaluateDoctorFollowupAndPricing({
     `;
 
     for (const rx of rxRows) {
-      let followUpObj = rx.follow_up;
-      if (typeof followUpObj === "string") {
-        try {
-          followUpObj = JSON.parse(followUpObj);
-        } catch {
-          followUpObj = null;
-        }
-      }
-      let templateData = rx.template_data;
-      if (typeof templateData === "string") {
-        try {
-          templateData = JSON.parse(templateData);
-        } catch {
-          templateData = null;
-        }
-      }
-
-      const rawDateStr =
-        followUpObj?.date ||
-        followUpObj?.return_after ||
-        followUpObj?.next_appointment_date ||
-        followUpObj?.review_after ||
-        templateData?.["FOLLOW-UP__return_after"] ||
-        templateData?.["FOLLOW-UP__date"] ||
-        templateData?.["FOLLOW-UP:__return_after"] ||
-        null;
-
+      const rawDateStr = extractRawFollowUpDateStr(rx);
       const targetDate = parseFollowUpDate(rawDateStr, rx.created_at);
       if (targetDate && Date.now() <= targetDate.getTime()) {
         const existingFu = await sql`

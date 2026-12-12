@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabaseAdmin";
+import sql from "@/lib/db";
 import { success, failure } from "@/lib/response";
 import { corsHeaders } from "@/lib/cors";
 
@@ -16,19 +16,23 @@ export async function POST(req) {
       });
     }
 
-    // Save token in users table
-    const { data, error } = await supabase
-      .from("users")
-      .update({ fcm_token })
-      .select()
-      .eq("id", user_id);
+    const rows = await sql`
+      UPDATE users
+      SET fcm_token = ${fcm_token},
+          updated_at = NOW()
+      WHERE id = ${user_id}
+      RETURNING id, fcm_token
+    `;
 
-    if (error) throw error;
+    if (!rows.length) {
+      return failure("User not found", null, 404, { headers: corsHeaders });
+    }
 
-    return success("FCM token saved successfully", data, 200, {
+    return success("FCM device token updated successfully", rows[0], 200, {
       headers: corsHeaders,
     });
   } catch (err) {
+    console.error("save-fcm-token error:", err);
     return failure("Failed to save FCM token", err.message, 500, {
       headers: corsHeaders,
     });
