@@ -196,6 +196,7 @@ function DoctorProfileContent() {
   const [doctorMigrationCode, setDoctorMigrationCode] = useState("");
   const [followUpParentId, setFollowUpParentId] = useState(null);
   const [followUpChecked, setFollowUpChecked] = useState(false);
+  const userManuallyChoseVisitTypeRef = useRef(false);
   const [supportContact, setSupportContact] = useState({
     support_phone: "+91 7289 043888",
     whatsapp_number: "+91 7289043888",
@@ -378,7 +379,10 @@ function DoctorProfileContent() {
 
   useEffect(() => {
     const fetchFollowupAndPricing = async () => {
-      const patientId = typeof window !== "undefined" ? localStorage.getItem("userId") : null;
+      const patientId =
+        typeof window !== "undefined"
+          ? localStorage.getItem("userId") || localStorage.getItem("user_id")
+          : null;
       if (!doctorId) return;
       try {
         const effectiveType = isFollowUp 
@@ -391,10 +395,12 @@ function DoctorProfileContent() {
         });
         if (res.success && res.data) {
           setDiscountDetails(res.data);
-          // If patient has an active prescription follow-up, enable follow-up
-          if (!followUpChecked && patientId && res.data.is_in_followup) {
-            setIsFollowUp(true);
+          // If patient is an eligible Follow-up Patient, automatically select Follow-up (unless user explicitly switched to First Visit)
+          if (patientId && res.data.is_in_followup) {
             setFollowUpParentId(res.data.follow_up_parent_id);
+            if (!userManuallyChoseVisitTypeRef.current && !isFollowUp) {
+              setIsFollowUp(true);
+            }
             setFollowUpChecked(true);
           } else if (!res.data.is_in_followup) {
             // Patient does NOT have an active prescription follow-up
@@ -412,7 +418,7 @@ function DoctorProfileContent() {
       }
     };
     fetchFollowupAndPricing();
-  }, [doctorId, appointmentType, selectedDate, isFollowUp]);
+  }, [doctorId, appointmentType, selectedDate, isFollowUp, isLoginOpen, isSignupOpen]);
 
   const handleLoginClick = () => {
     setIsSignupOpen(false);
@@ -1836,7 +1842,10 @@ function DoctorProfileContent() {
                     <div className="inline-flex rounded-lg p-0.5 bg-slate-100 border border-slate-200/80 shrink-0">
                       <button
                         type="button"
-                        onClick={() => setIsFollowUp(false)}
+                        onClick={() => {
+                          userManuallyChoseVisitTypeRef.current = true;
+                          setIsFollowUp(false);
+                        }}
                         className={`px-3 py-1 text-xs transition-all cursor-pointer whitespace-nowrap rounded-md ${
                           !isFollowUp
                             ? "bg-white text-slate-900 font-bold shadow-2xs"
@@ -1852,6 +1861,7 @@ function DoctorProfileContent() {
                             toast.error("Follow-up rate is applicable only if prescribed by the doctor in your previous prescription.");
                             return;
                           }
+                          userManuallyChoseVisitTypeRef.current = true;
                           setIsFollowUp(true);
                         }}
                         className={`px-3 py-1 text-xs transition-all cursor-pointer whitespace-nowrap rounded-md ${

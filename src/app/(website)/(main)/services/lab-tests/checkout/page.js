@@ -14,6 +14,7 @@ import Link from "next/link";
 import LoginModal from "@/components/public-site/auth/LoginModal";
 import SignupModal from "@/components/public-site/auth/SignupModal";
 import { LoadingScreen } from "@/components/public-site/ui/LoadingStates";
+import { resolveTestCollectionType } from "@/lib/labSearchHelper";
 
 const CART_KEY = "lab_test_cart";
 
@@ -107,7 +108,17 @@ export default function PublicCheckoutPage() {
             return;
         }
         setCart(c);
-        if (c.visit_type) setVisitType(c.visit_type);
+        const hasLabOnly = c.tests?.some(t =>
+            t.collection_type === "lab" ||
+            t.requires_lab_visit === true ||
+            t.mandates_lab_visit === true ||
+            resolveTestCollectionType(t) === "lab"
+        );
+        if (hasLabOnly) {
+            setVisitType("walk_in");
+        } else if (c.visit_type) {
+            setVisitType(c.visit_type);
+        }
 
         // Check authentication
         const isAuthed = checkAuthStatus();
@@ -122,6 +133,30 @@ export default function PublicCheckoutPage() {
         document.body.appendChild(script);
         return () => { if (document.body.contains(script)) document.body.removeChild(script); };
     }, [router]);
+
+    const cartHasLabOnlyTest = Boolean(
+        cart?.tests?.some(t =>
+            t.collection_type === "lab" ||
+            t.requires_lab_visit === true ||
+            t.mandates_lab_visit === true ||
+            resolveTestCollectionType(t) === "lab"
+        )
+    );
+    const cartHasHomeAvailableTest = Boolean(
+        cart?.tests?.some(t =>
+            t.collection_type !== "lab" &&
+            t.requires_lab_visit !== true &&
+            t.mandates_lab_visit !== true &&
+            resolveTestCollectionType(t) !== "lab"
+        )
+    );
+    const isMixedCollection = cartHasLabOnlyTest && cartHasHomeAvailableTest;
+
+    useEffect(() => {
+        if (cartHasLabOnlyTest && visitType !== "walk_in") {
+            setVisitType("walk_in");
+        }
+    }, [cartHasLabOnlyTest, visitType]);
 
     // Handle Login/Register Success
     const handleAuthSuccess = () => {
@@ -827,7 +862,20 @@ export default function PublicCheckoutPage() {
                                     </h2>
 
                                     {/* Collection Mode Selection */}
+                                    {cartHasLabOnlyTest && (
+                                        <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 text-xs flex items-start gap-2.5 mb-3">
+                                            <FaFlask className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+                                            <div>
+                                                <span className="font-bold block">Walk-in Lab Visit Auto-selected</span>
+                                                <span className="text-amber-800 leading-relaxed">
+                                                    Your cart includes lab-only diagnostic tests that require in-lab equipment.
+                                                </span>
+                                            </div>
+                                        </div>
+                                    )}
+                                    {!isMixedCollection && (
                                     <div className="flex flex-col sm:flex-row gap-2.5 mb-4">
+                                        {!cartHasLabOnlyTest && (
                                         <button
                                             type="button"
                                             onClick={() => setVisitType("home_collection")}
@@ -847,6 +895,7 @@ export default function PublicCheckoutPage() {
                                                 <span className="text-[11px] text-emerald-600 font-medium">Technician visits home (Free)</span>
                                             </div>
                                         </button>
+                                        )}
 
                                         <button
                                             type="button"
@@ -868,6 +917,7 @@ export default function PublicCheckoutPage() {
                                             </div>
                                         </button>
                                     </div>
+                                    )}
 
                                     {/* Address Input Form */}
                                     <div className="space-y-3">

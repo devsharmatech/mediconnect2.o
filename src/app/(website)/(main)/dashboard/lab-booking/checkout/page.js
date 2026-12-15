@@ -136,6 +136,15 @@ export default function CheckoutPage() {
             resolveTestCollectionType(t) === "lab"
         )
     );
+    const cartHasHomeAvailableTest = Boolean(
+        cart?.tests?.some(t =>
+            t.collection_type !== "lab" &&
+            t.requires_lab_visit !== true &&
+            t.mandates_lab_visit !== true &&
+            resolveTestCollectionType(t) !== "lab"
+        )
+    );
+    const isMixedCollection = cartHasLabOnlyTest && cartHasHomeAvailableTest;
 
     // Auto-lock to walk-in if tests mandate lab visit
     useEffect(() => {
@@ -733,49 +742,38 @@ export default function CheckoutPage() {
                                         </div>
                                     )}
 
-                                    {/* Collection Mode Selection Cards */}
+                                    {/* Collection Mode Selection Cards (hidden when mixed; Home hidden when lab-only) */}
+                                    {!isMixedCollection && (
                                     <div className="flex flex-col sm:flex-row gap-2.5 mb-4">
+                                        {!cartHasLabOnlyTest && (
                                         <button
                                             type="button"
-                                            disabled={cartHasLabOnlyTest}
-                                            onClick={() => {
-                                                if (!cartHasLabOnlyTest) setVisitType("home_collection");
-                                            }}
-                                            className={`flex-1 flex items-center gap-2.5 p-3 rounded-lg border-2 transition-colors text-left ${
-                                                cartHasLabOnlyTest
-                                                    ? "border-gray-200 bg-gray-50 opacity-60 cursor-not-allowed"
-                                                    : visitType === "home_collection"
-                                                        ? "border-[#0067A1] bg-[#0067A1]/[0.03] cursor-pointer"
-                                                        : "border-slate-200 text-gray-600 hover:border-slate-300 cursor-pointer"
+                                            onClick={() => setVisitType("home_collection")}
+                                            className={`flex-1 flex items-center gap-2.5 p-3 rounded-lg border-2 transition-colors text-left cursor-pointer ${
+                                                visitType === "home_collection"
+                                                    ? "border-[#0067A1] bg-[#0067A1]/[0.03]"
+                                                    : "border-slate-200 text-gray-600 hover:border-slate-300"
                                             }`}
                                         >
                                             <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                                                cartHasLabOnlyTest
-                                                    ? "bg-gray-200 text-gray-400"
-                                                    : visitType === 'home_collection'
-                                                        ? 'bg-[#0067A1] text-white'
-                                                        : 'bg-slate-100 text-slate-500'
+                                                visitType === 'home_collection'
+                                                    ? 'bg-[#0067A1] text-white'
+                                                    : 'bg-slate-100 text-slate-500'
                                             }`}>
                                                 <FaHome className="w-3.5 h-3.5" />
                                             </div>
                                             <div className="flex-1 min-w-0">
-                                                <div className="flex items-center justify-between">
-                                                    <span className={`block font-bold text-xs sm:text-sm ${
-                                                        cartHasLabOnlyTest ? 'text-gray-400' : visitType === 'home_collection' ? 'text-[#0067A1]' : 'text-gray-900'
-                                                    }`}>
-                                                        Home Sample Collection
-                                                    </span>
-                                                    {cartHasLabOnlyTest && (
-                                                        <span className="text-[10px] bg-amber-100 text-amber-800 font-semibold px-2 py-0.5 rounded">
-                                                            Unavailable
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <span className={`text-[11px] block ${cartHasLabOnlyTest ? 'text-gray-400' : 'text-emerald-600 font-medium'}`}>
-                                                    {cartHasLabOnlyTest ? "Not supported for in-lab tests" : "Technician visits home (Free)"}
+                                                <span className={`block font-bold text-xs sm:text-sm ${
+                                                    visitType === 'home_collection' ? 'text-[#0067A1]' : 'text-gray-900'
+                                                }`}>
+                                                    Home Sample Collection
+                                                </span>
+                                                <span className="text-[11px] block text-emerald-600 font-medium">
+                                                    Technician visits home (Free)
                                                 </span>
                                             </div>
                                         </button>
+                                        )}
 
                                         <button
                                             type="button"
@@ -797,6 +795,7 @@ export default function CheckoutPage() {
                                             </div>
                                         </button>
                                     </div>
+                                    )}
 
                                     {/* Mode-Specific Information or Address Form */}
                                     {visitType === "walk_in" ? (

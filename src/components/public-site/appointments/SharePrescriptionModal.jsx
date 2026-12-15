@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { resolveTestCollectionType } from "@/lib/labSearchHelper";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeftIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import {
@@ -816,7 +817,11 @@ function SharePrescriptionModal({
     }
 
     if (bestMatch && highestScore >= 0.75) {
-      return { price: bestMatch.price, id: bestMatch.id };
+      return {
+        price: bestMatch.price,
+        id: bestMatch.id,
+        collection_type: resolveTestCollectionType(bestMatch),
+      };
     }
 
     return null;
@@ -830,6 +835,42 @@ function SharePrescriptionModal({
     });
     return map;
   }, [items, labTestsCatalog, isChemist]);
+
+  const { hasLabOnlyTest, hasHomeAvailableTest, isMixedCollection, isLabOnlyOnly } = useMemo(() => {
+    if (isChemist || !items.length) {
+      return { hasLabOnlyTest: false, hasHomeAvailableTest: false, isMixedCollection: false, isLabOnlyOnly: false };
+    }
+    let hasLabOnly = false;
+    let hasHomeAvail = false;
+    items.forEach((item) => {
+      const match = memoizedMatches[item.name];
+      const mode =
+        match?.collection_type ||
+        resolveTestCollectionType({
+          test_name: item.name,
+          collection_type: item.collection_type,
+          specimen_type: item.specimen_type,
+          category: item.category,
+        });
+      if (mode === "lab") {
+        hasLabOnly = true;
+      } else {
+        hasHomeAvail = true;
+      }
+    });
+    return {
+      hasLabOnlyTest: hasLabOnly,
+      hasHomeAvailableTest: hasHomeAvail,
+      isMixedCollection: hasLabOnly && hasHomeAvail,
+      isLabOnlyOnly: hasLabOnly && !hasHomeAvail,
+    };
+  }, [items, memoizedMatches, isChemist]);
+
+  useEffect(() => {
+    if (!isChemist && hasLabOnlyTest && visitType !== "walk_in") {
+      setVisitType("walk_in");
+    }
+  }, [isChemist, hasLabOnlyTest, visitType]);
 
   const testsTotal = useMemo(() => {
     if (isChemist || loadingCatalog) return 0;
@@ -2171,75 +2212,97 @@ function SharePrescriptionModal({
                     <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">
                       Collection Method
                     </label>
-                    <span className="text-[11px] text-slate-400">Select preference</span>
+                    <span className="text-[11px] text-slate-400">
+                      {isMixedCollection
+                        ? "Auto-selected"
+                        : isLabOnlyOnly
+                        ? "Lab visit required"
+                        : "Select preference"}
+                    </span>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {/* Home Collection Option */}
-                    <button
-                      type="button"
-                      onClick={() => setVisitType("home_collection")}
-                      className={`p-3.5 rounded-2xl border text-left transition-all duration-200 cursor-pointer relative flex items-start gap-3 ${
-                        visitType === "home_collection"
-                          ? "border-[#0067A1] bg-[#0067A1]/5 shadow-sm ring-2 ring-[#0067A1]/20"
-                          : "border-slate-200 bg-white hover:bg-slate-50/70 hover:border-slate-300"
-                      }`}
-                    >
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                        visitType === "home_collection"
-                          ? "bg-[#0067A1] text-white shadow-xs"
-                          : "bg-slate-100 text-slate-500"
-                      }`}>
-                        <Home className="w-4.5 h-4.5" />
-                      </div>
-                      <div className="flex-1 min-w-0 pr-5">
-                        <p className="text-xs font-bold text-slate-900">Home Collection</p>
-                        <p className="text-[11px] text-slate-500 mt-0.5">Sample collected at home</p>
-                        <span className="inline-block mt-1 px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          FREE
-                        </span>
-                      </div>
-                      <div className={`absolute top-3.5 right-3.5 w-4 h-4 rounded-full border flex items-center justify-center ${
-                        visitType === "home_collection"
-                          ? "border-[#0067A1] bg-[#0067A1] text-white"
-                          : "border-slate-300"
-                      }`}>
-                        {visitType === "home_collection" && <Check className="w-2.5 h-2.5 stroke-[3]" />}
-                      </div>
-                    </button>
-
-                    {/* Walk-in Option */}
-                    <button
-                      type="button"
-                      onClick={() => setVisitType("walk_in")}
-                      className={`p-3.5 rounded-2xl border text-left transition-all duration-200 cursor-pointer relative flex items-start gap-3 ${
-                        visitType === "walk_in"
-                          ? "border-[#0067A1] bg-[#0067A1]/5 shadow-sm ring-2 ring-[#0067A1]/20"
-                          : "border-slate-200 bg-white hover:bg-slate-50/70 hover:border-slate-300"
-                      }`}
-                    >
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                        visitType === "walk_in"
-                          ? "bg-[#0067A1] text-white shadow-xs"
-                          : "bg-slate-100 text-slate-500"
-                      }`}>
+                  {isMixedCollection ? (
+                    <div className="p-3.5 rounded-2xl border border-[#0067A1]/30 bg-[#0067A1]/5 flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-[#0067A1] text-white flex items-center justify-center shrink-0">
                         <Building2 className="w-4.5 h-4.5" />
                       </div>
-                      <div className="flex-1 min-w-0 pr-5">
-                        <p className="text-xs font-bold text-slate-900">Walk-in Lab Visit</p>
-                        <p className="text-[11px] text-slate-500 mt-0.5">Visit the lab directly</p>
-                        <span className="inline-block mt-1 px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          FREE (₹0)
-                        </span>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-bold text-slate-900">Walk-in Lab Visit (Auto-selected)</p>
+                        <p className="text-[11px] text-slate-600 mt-0.5">
+                          Your selection includes both lab-only and home-collection tests, so all tests will be performed at the lab.
+                        </p>
                       </div>
-                      <div className={`absolute top-3.5 right-3.5 w-4 h-4 rounded-full border flex items-center justify-center ${
-                        visitType === "walk_in"
-                          ? "border-[#0067A1] bg-[#0067A1] text-white"
-                          : "border-slate-300"
-                      }`}>
-                        {visitType === "walk_in" && <Check className="w-2.5 h-2.5 stroke-[3]" />}
-                      </div>
-                    </button>
-                  </div>
+                    </div>
+                  ) : (
+                    <div className={`grid grid-cols-1 ${isLabOnlyOnly ? "" : "sm:grid-cols-2"} gap-2.5`}>
+                      {/* Home Collection Option (only when no lab-only test is selected) */}
+                      {!isLabOnlyOnly && (
+                        <button
+                          type="button"
+                          onClick={() => setVisitType("home_collection")}
+                          className={`p-3.5 rounded-2xl border text-left transition-all duration-200 cursor-pointer relative flex items-start gap-3 ${
+                            visitType === "home_collection"
+                              ? "border-[#0067A1] bg-[#0067A1]/5 shadow-sm ring-2 ring-[#0067A1]/20"
+                              : "border-slate-200 bg-white hover:bg-slate-50/70 hover:border-slate-300"
+                          }`}
+                        >
+                          <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                            visitType === "home_collection"
+                              ? "bg-[#0067A1] text-white shadow-xs"
+                              : "bg-slate-100 text-slate-500"
+                          }`}>
+                            <Home className="w-4.5 h-4.5" />
+                          </div>
+                          <div className="flex-1 min-w-0 pr-5">
+                            <p className="text-xs font-bold text-slate-900">Home Collection</p>
+                            <p className="text-[11px] text-slate-500 mt-0.5">Sample collected at home</p>
+                            <span className="inline-block mt-1 px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              FREE
+                            </span>
+                          </div>
+                          <div className={`absolute top-3.5 right-3.5 w-4 h-4 rounded-full border flex items-center justify-center ${
+                            visitType === "home_collection"
+                              ? "border-[#0067A1] bg-[#0067A1] text-white"
+                              : "border-slate-300"
+                          }`}>
+                            {visitType === "home_collection" && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                          </div>
+                        </button>
+                      )}
+
+                      {/* Walk-in Option */}
+                      <button
+                        type="button"
+                        onClick={() => setVisitType("walk_in")}
+                        className={`p-3.5 rounded-2xl border text-left transition-all duration-200 cursor-pointer relative flex items-start gap-3 ${
+                          visitType === "walk_in"
+                            ? "border-[#0067A1] bg-[#0067A1]/5 shadow-sm ring-2 ring-[#0067A1]/20"
+                            : "border-slate-200 bg-white hover:bg-slate-50/70 hover:border-slate-300"
+                        }`}
+                      >
+                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                          visitType === "walk_in"
+                            ? "bg-[#0067A1] text-white shadow-xs"
+                            : "bg-slate-100 text-slate-500"
+                        }`}>
+                          <Building2 className="w-4.5 h-4.5" />
+                        </div>
+                        <div className="flex-1 min-w-0 pr-5">
+                          <p className="text-xs font-bold text-slate-900">Walk-in Lab Visit</p>
+                          <p className="text-[11px] text-slate-500 mt-0.5">Visit the lab directly</p>
+                          <span className="inline-block mt-1 px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            FREE (₹0)
+                          </span>
+                        </div>
+                        <div className={`absolute top-3.5 right-3.5 w-4 h-4 rounded-full border flex items-center justify-center ${
+                          visitType === "walk_in"
+                            ? "border-[#0067A1] bg-[#0067A1] text-white"
+                            : "border-slate-300"
+                        }`}>
+                          {visitType === "walk_in" && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                        </div>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

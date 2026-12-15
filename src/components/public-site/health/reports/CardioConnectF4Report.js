@@ -134,8 +134,8 @@ export default function CardioConnectF4Report({
     if (sysNum <= 120 && diaNum <= 80) {
       return { label: "Normal", color: "#15803d", bg: "#f0fdf4", border: "#bbf7d0" };
     }
-    if (sysNum <= 129 && diaNum < 80) {
-      return { label: "Elevated", color: "#b45309", bg: "#fffbeb", border: "#fde68a" };
+    if (sysNum <= 135 && diaNum <= 85) {
+      return { label: "Monitor", color: "#b45309", bg: "#fffbeb", border: "#fde68a" };
     }
     return { label: "Abnormal", color: "#b91c1c", bg: "#fef2f2", border: "#fecaca" };
   };
@@ -213,8 +213,8 @@ export default function CardioConnectF4Report({
   const hasPalpitations = palpitationsRaw === true || palpitationsRaw === "yes";
   const isSmoker = smokingRaw && String(smokingRaw).toLowerCase() === "current";
   const isAbnormal =
-    (sys !== null && sys >= 130) ||
-    (dia !== null && dia >= 85) ||
+    (sys !== null && sys > 135) ||
+    (dia !== null && dia > 85) ||
     hasChestPain ||
     hasBreathless ||
     hasPalpitations ||
