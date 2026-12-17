@@ -770,15 +770,6 @@ function PublicLabsContent() {
                       />
                     )}
                     <span>{item.label}</span>
-                    {item.min_price !== undefined && item.min_price !== null && (
-                      <span
-                        className={`text-[10px] font-bold ${
-                          isActive ? "text-sky-200" : "text-emerald-700"
-                        }`}
-                      >
-                        ₹{item.min_price}
-                      </span>
-                    )}
                   </button>
                 );
               })}
