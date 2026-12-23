@@ -98,9 +98,11 @@ async function executeBookAppointment(payload, actorId, careEpisodeId) {
     throw new Error("Mandatory consents (Data Sharing & Teleconsultation) are required under DPDP Act 2023.");
   }
 
-  // Verify doctor fee
+  // Verify doctor fee & verified payee snapshot
   const doctorRows = await sql`
-    SELECT consultation_fee, video_consultation_fee, clinic_consultation_fee, home_visit_fee, meta, full_name
+    SELECT consultation_fee, video_consultation_fee, clinic_consultation_fee, home_visit_fee, meta, full_name,
+           clinic_name, verified_payee_name, verified_upi_id, verified_qr_url, payment_details_version,
+           cancellation_refund_policy
     FROM doctor_details
     WHERE id = ${doctor_id}
     LIMIT 1
@@ -313,6 +315,10 @@ async function executeBookAppointment(payload, actorId, careEpisodeId) {
       razorpay_payment_id,
       status,
       payment_status,
+      payment_flow_mode,
+      direct_payment_snapshot,
+      doctor_payment_declaration_status,
+      cancellation_policy_snapshot,
       care_episode_id,
       clinic_name,
       clinic_address,
@@ -339,6 +345,21 @@ async function executeBookAppointment(payload, actorId, careEpisodeId) {
       ${payment_id || null},
       'booked',
       ${payment_id ? "paid" : (fee > 0 ? "pending" : "not_applicable")},
+      ${payload.payment_flow_mode === "direct_to_doctor" ? "direct_to_doctor" : "legacy_razorpay"},
+      ${payload.direct_payment_snapshot
+        ? sql`${JSON.stringify(payload.direct_payment_snapshot)}::jsonb`
+        : payload.payment_flow_mode === "direct_to_doctor" && doctorDetails
+        ? sql`${JSON.stringify({
+            payee_name: doctorDetails.verified_payee_name || doctorDetails.clinic_name || doctorDetails.full_name,
+            upi_id: doctorDetails.verified_upi_id || null,
+            qr_url: doctorDetails.verified_qr_url || null,
+            payment_details_version: Number(doctorDetails.payment_details_version || 1),
+            fee,
+            snapshot_at: new Date().toISOString(),
+          })}::jsonb`
+        : null},
+      ${"AWAITING_DOCTOR_CONFIRMATION"},
+      ${payload.cancellation_policy_snapshot || doctorDetails?.cancellation_refund_policy || null},
       ${careEpisodeId},
       ${clinic_name || null},
       ${clinic_address || null},
@@ -356,20 +377,22 @@ async function executeBookAppointment(payload, actorId, careEpisodeId) {
   const appointment = apptRows[0];
   if (!appointment) throw new Error("Failed to insert appointment into AWS RDS.");
 
-  // Freeze immutable financial snapshot for Doctor Financial Engine
+  // Freeze immutable financial snapshot for Doctor Financial Engine (legacy razorpay flow only)
   try {
-    const quoteRes = await calculateBookingFinancialQuote({
-      doctor_id,
-      patient_id,
-      appointment_type: appointment_type || "clinic_visit",
-      professional_fee: fee,
-      doctor_migration_code: doctorMigrationCode || null,
-    });
-    if (quoteRes.success && quoteRes.data) {
-      await freezeBookingFinancialSnapshot(appointment.id, quoteRes.data);
-      appointment.financial_snapshot = quoteRes.data;
-      appointment.commission_rate = quoteRes.data.commission_rate;
-      appointment.commission_amount = quoteRes.data.commission_amount;
+    if (payload.payment_flow_mode !== "direct_to_doctor") {
+      const quoteRes = await calculateBookingFinancialQuote({
+        doctor_id,
+        patient_id,
+        appointment_type: appointment_type || "clinic_visit",
+        professional_fee: fee,
+        doctor_migration_code: doctorMigrationCode || null,
+      });
+      if (quoteRes.success && quoteRes.data) {
+        await freezeBookingFinancialSnapshot(appointment.id, quoteRes.data);
+        appointment.financial_snapshot = quoteRes.data;
+        appointment.commission_rate = quoteRes.data.commission_rate;
+        appointment.commission_amount = quoteRes.data.commission_amount;
+      }
     }
   } catch (finErr) {
     console.warn("[Doctor Financial Engine] Snapshot freezing warning:", finErr.message);

@@ -37,6 +37,7 @@ export async function POST(req) {
       booked_for,
       family_member_id,
       family_member_details,
+      payment_flow_mode,
     } = body || {};
 
     // 1. Basic Validation
@@ -64,6 +65,26 @@ export async function POST(req) {
 
     if (!consents || !consents.data_sharing || !consents.teleconsultation) {
       return failure("Mandatory consents (Data Sharing & Teleconsultation) are required under DPDP Act 2023.", null, 422, { headers: corsHeaders });
+    }
+
+    // Enforce doctor's subscribed / enabled consultation modes
+    const [docModes] = await sql`
+      SELECT is_video_enabled, is_clinic_enabled, is_home_enabled
+      FROM doctor_details
+      WHERE id = ${doctor_id}
+      LIMIT 1
+    `;
+    if (docModes) {
+      const modeNorm = String(appointment_type || "clinic_visit").toLowerCase();
+      if (modeNorm.includes("video") && docModes.is_video_enabled === false) {
+        return failure("Video Consultation is not enabled for this doctor.", null, 403, { headers: corsHeaders });
+      }
+      if (modeNorm.includes("home") && docModes.is_home_enabled === false) {
+        return failure("Home Visit is not enabled for this doctor.", null, 403, { headers: corsHeaders });
+      }
+      if (modeNorm.includes("clinic") && docModes.is_clinic_enabled === false) {
+        return failure("In-Clinic Visit is not enabled for this doctor.", null, 403, { headers: corsHeaders });
+      }
     }
 
     console.log("[SERVER-SIDE API BOOKING] Received request body:", JSON.stringify(body, null, 2));
@@ -101,6 +122,7 @@ export async function POST(req) {
         booked_for: booked_for || (disease_info?.booked_for) || "self",
         family_member_id: family_member_id || (disease_info?.family_member?.id) || null,
         family_member_details: family_member_details || (disease_info?.family_member) || null,
+        payment_flow_mode: payment_flow_mode || "legacy_razorpay",
       }
     });
 

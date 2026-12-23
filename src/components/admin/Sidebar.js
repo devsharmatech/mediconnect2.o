@@ -185,6 +185,36 @@ export default function Sidebar({ open, mobileOpen, onToggle, onCloseMobile }) {
       ],
     },
     {
+      title: "Doctor Billing & Plans",
+      items: [
+        {
+          name: "Monthly Billing",
+          icon: <FileCheck className="w-4 h-4" />,
+          path: `/admin/finance/doctor-billing`,
+        },
+        {
+          name: "Fixed Plans",
+          icon: <Wallet className="w-4 h-4" />,
+          path: `/admin/finance/doctor-plans`,
+        },
+        {
+          name: "Plan Assignments",
+          icon: <Users className="w-4 h-4" />,
+          path: `/admin/finance/doctor-assignments`,
+        },
+        {
+          name: "Rate Cards (B1/B2/B3)",
+          icon: <Settings className="w-4 h-4" />,
+          path: `/admin/finance/doctor-rate-cards`,
+        },
+        {
+          name: "Reconciliation & Payee",
+          icon: <ShieldCheck className="w-4 h-4" />,
+          path: `/admin/finance/doctor-reconciliation`,
+        },
+      ],
+    },
+    {
       title: "Governance & Quality",
       items: [
         {

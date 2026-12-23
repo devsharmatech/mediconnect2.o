@@ -147,6 +147,43 @@ function DoctorAppointmentsPage() {
   const [extendMinutes, setExtendMinutes] = useState(15);
   const [isExtending, setIsExtending] = useState(false);
 
+  const [receiptModalApt, setReceiptModalApt] = useState(null);
+  const [receiptPaymentMode, setReceiptPaymentMode] = useState("UPI");
+  const [receiptVoluntaryUtr, setReceiptVoluntaryUtr] = useState("");
+  const [isGeneratingReceipt, setIsGeneratingReceipt] = useState(false);
+
+  const handleConfirmReceipt = async (action = "confirm") => {
+    if (!receiptModalApt) return;
+    setIsGeneratingReceipt(true);
+    try {
+      const doctorId = localStorage.getItem("doctorId") || localStorage.getItem("userId");
+      const res = await fetch("/api/doctor/receipt/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          appointment_id: receiptModalApt.id,
+          doctor_id: doctorId,
+          action,
+          payment_mode: receiptPaymentMode,
+          voluntary_utr: receiptVoluntaryUtr.trim() || null,
+        }),
+      });
+      const json = await res.json();
+      if (json?.success) {
+        toast.success(json.message || "Updated");
+        setReceiptModalApt(null);
+        setReceiptVoluntaryUtr("");
+        await loadAppointments(page, dateFilter);
+      } else {
+        toast.error(json?.message || "Failed to update receipt status");
+      }
+    } catch {
+      toast.error("Failed to process receipt");
+    } finally {
+      setIsGeneratingReceipt(false);
+    }
+  };
+
   const handleCloseModal = () => {
     setSelectedAppointment(null);
     setActiveModalTab("overview");
@@ -1354,6 +1391,33 @@ function DoctorAppointmentsPage() {
                                 );
                               })()}
 
+                              {!["rejected", "cancelled"].includes(apt.status) && (
+                                apt.consultation_receipt_id ? (
+                                  <a
+                                    href={`/api/consultation/receipt/${apt.consultation_receipt_id}?format=html&user_id=${typeof window !== "undefined" ? (localStorage.getItem("doctorId") || localStorage.getItem("userId") || "") : ""}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="h-7.5 px-2.5 rounded-md bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1 shrink-0"
+                                  >
+                                    <FileText className="w-3 h-3" />
+                                    <span>Receipt</span>
+                                  </a>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setReceiptModalApt(apt);
+                                      setReceiptPaymentMode("UPI");
+                                      setReceiptVoluntaryUtr("");
+                                    }}
+                                    className="h-7.5 px-2.5 rounded-md bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1 shrink-0"
+                                  >
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    <span>Confirm Receipt</span>
+                                  </button>
+                                )
+                              )}
+
                               {apt.status === "booked" && !isExpired && (
                                 <>
                                   <button
@@ -1995,6 +2059,85 @@ function DoctorAppointmentsPage() {
             onClose={() => setViewingPrescriptionData(null)}
             isDoctor={true}
           />
+        )}
+
+        {/* Direct-Payment Receipt Confirmation Modal (v2.9 Section 1.3) */}
+        {receiptModalApt && (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+            <div className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-5 space-y-4">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Generate Consultation Payment Receipt</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Patient: {receiptModalApt.patient?.full_name || "Patient"} • Fee: ₹
+                    {Number(receiptModalApt.final_fee ?? receiptModalApt.original_fee ?? 0)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReceiptModalApt(null)}
+                  className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-medium">
+                &ldquo;I confirm that I have received ₹
+                {Number(receiptModalApt.final_fee ?? receiptModalApt.original_fee ?? 0)} directly from the patient for this consultation.&rdquo;
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Payment Mode</label>
+                  <select
+                    value={receiptPaymentMode}
+                    onChange={(e) => setReceiptPaymentMode(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs"
+                  >
+                    <option value="UPI">UPI</option>
+                    <option value="Bank">Bank Transfer</option>
+                    <option value="Cash">Cash</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">UTR / Ref (Optional)</label>
+                  <input
+                    value={receiptVoluntaryUtr}
+                    onChange={(e) => setReceiptVoluntaryUtr(e.target.value)}
+                    placeholder="Optional reference"
+                    className="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={isGeneratingReceipt}
+                  onClick={() => handleConfirmReceipt("not_received")}
+                  className="px-3 py-2 rounded-lg border border-rose-300 text-rose-700 bg-white text-xs font-semibold cursor-pointer"
+                >
+                  Not Received
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReceiptModalApt(null)}
+                  className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 bg-white text-xs font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isGeneratingReceipt}
+                  onClick={() => handleConfirmReceipt("confirm")}
+                  className="px-4 py-2 rounded-lg bg-[#0067A1] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                >
+                  {isGeneratingReceipt ? "Generating..." : "Confirm & Generate Receipt"}
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </>

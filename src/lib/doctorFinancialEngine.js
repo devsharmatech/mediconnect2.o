@@ -339,6 +339,10 @@ export async function postAppointmentCompletionLedger(appointment_id) {
   if (apptRows.length === 0) return { success: false, error: "Appointment not found" };
 
   const appt = apptRows[0];
+  // v2.9 / v2.6: Direct-to-Doctor consultations never enter MediConnect's commission/payout ledger
+  if (appt.payment_flow_mode === "direct_to_doctor") {
+    return { success: true, skipped: true, reason: "direct_to_doctor_no_commission" };
+  }
   let snapshot = appt.financial_snapshot;
   if (typeof snapshot === 'string') {
     try { snapshot = JSON.parse(snapshot); } catch { snapshot = null; }

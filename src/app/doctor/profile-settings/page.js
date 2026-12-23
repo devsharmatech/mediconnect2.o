@@ -413,6 +413,106 @@ export default function DoctorProfile() {
     }
   }, []);
 
+  const [upiForm, setUpiForm] = useState({
+    payee_name: "",
+    upi_id: "",
+    qr_url: "",
+    bank_name: "",
+    account_number: "",
+    ifsc_code: "",
+    cancellation_refund_policy: "",
+  });
+  const [upiHistory, setUpiHistory] = useState([]);
+  const [upiVersion, setUpiVersion] = useState(1);
+  const [savingUpi, setSavingUpi] = useState(false);
+  const [uploadingQr, setUploadingQr] = useState(false);
+
+  const handleUploadQrImage = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      toast.error("Please upload a PNG, JPG, or WEBP QR image");
+      return;
+    }
+    setUploadingQr(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("folder", "upi-qr");
+      const res = await fetch("/api/upload/doctor-document", { method: "POST", body: fd });
+      const json = await res.json();
+      const url = json?.publicUrl || json?.data?.publicUrl;
+      if (res.ok && url) {
+        setUpiForm((prev) => ({ ...prev, qr_url: url }));
+        toast.success("QR image uploaded — click Save UPI to apply");
+      } else {
+        toast.error(json?.message || "Failed to upload QR image");
+      }
+    } catch {
+      toast.error("Failed to upload QR image");
+    } finally {
+      setUploadingQr(false);
+      e.target.value = "";
+    }
+  };
+
+  const loadDirectPayUpi = async (docId) => {
+    if (!docId) return;
+    try {
+      const r = await fetch(`/api/doctor/direct-payment/details?doctor_id=${docId}`);
+      const j = await r.json();
+      if (j?.success && j.data) {
+        setUpiVersion(j.data.payment_details_version || 1);
+        setUpiHistory(j.data.history || []);
+        setUpiForm({
+          payee_name: j.data.payee_name || "",
+          upi_id: j.data.upi_id || "",
+          qr_url: j.data.qr_url || "",
+          bank_name: j.data.bank_details?.bank_name || "",
+          account_number: j.data.bank_details?.account_number || "",
+          ifsc_code: j.data.bank_details?.ifsc_code || "",
+          cancellation_refund_policy: j.data.cancellation_refund_policy || "",
+        });
+      }
+    } catch {}
+  };
+
+  const handleSaveDirectPayUpi = async (e) => {
+    e.preventDefault();
+    const docId = typeof window !== "undefined" ? window.localStorage.getItem("userId") : null;
+    if (!docId) return;
+    setSavingUpi(true);
+    try {
+      const res = await fetch("/api/doctor/direct-payment/details", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          doctor_id: docId,
+          payee_name: upiForm.payee_name,
+          upi_id: upiForm.upi_id,
+          qr_url: upiForm.qr_url || null,
+          bank_details: {
+            bank_name: upiForm.bank_name,
+            account_number: upiForm.account_number,
+            ifsc_code: upiForm.ifsc_code,
+          },
+          cancellation_refund_policy: upiForm.cancellation_refund_policy || null,
+        }),
+      });
+      const json = await res.json();
+      if (json?.success) {
+        toast.success("UPI & payment details saved successfully!");
+        loadDirectPayUpi(docId);
+      } else {
+        toast.error(json?.message || "Failed to save UPI details");
+      }
+    } catch {
+      toast.error("Failed to save UPI details");
+    } finally {
+      setSavingUpi(false);
+    }
+  };
+
   const handleOpenChangeRequest = (fieldName, fieldLabel, currentValue) => {
     setChangeRequestModal({
       isOpen: true,
@@ -505,6 +605,7 @@ export default function DoctorProfile() {
       }
 
       const res = await api.post("/profile/get", { user_id: storedUserId });
+      loadDirectPayUpi(storedUserId);
 
       if (!res.success || !res.data) {
         console.error("Failed to fetch profile from API", res.error);
@@ -3131,6 +3232,161 @@ export default function DoctorProfile() {
                   </button>
                 </div>
               )}
+            </div>
+
+            {/* Direct-Payment UPI & Change History Card */}
+            <div className="bg-white rounded-xl border border-slate-200 p-3 sm:p-5 space-y-4">
+              <div className="border-b border-slate-100 pb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Patient Direct-Payment UPI &amp; Bank Details
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Patients pay consultation fees directly to your UPI/bank (not via Razorpay). Every update is logged in history.
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded bg-sky-50 text-[#0067A1] text-xs font-bold border border-sky-200">
+                  Current: v{upiVersion}
+                </span>
+              </div>
+
+              <form onSubmit={handleSaveDirectPayUpi} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Payee / Clinic Name *</label>
+                    <input
+                      required
+                      value={upiForm.payee_name}
+                      onChange={(e) => setUpiForm({ ...upiForm, payee_name: e.target.value })}
+                      placeholder="Dr. Name / Clinic Name"
+                      className="w-full border border-slate-300 rounded px-3 py-2 text-xs sm:text-sm outline-none focus:outline-none focus:ring-0 focus:border-[#0067A1]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Verified UPI ID *</label>
+                    <input
+                      required
+                      value={upiForm.upi_id}
+                      onChange={(e) => setUpiForm({ ...upiForm, upi_id: e.target.value })}
+                      placeholder="e.g. drjohn@okicici"
+                      className="w-full border border-slate-300 rounded px-3 py-2 text-xs sm:text-sm outline-none focus:outline-none focus:ring-0 focus:border-[#0067A1]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Bank Name</label>
+                    <input
+                      value={upiForm.bank_name}
+                      onChange={(e) => setUpiForm({ ...upiForm, bank_name: e.target.value })}
+                      placeholder="HDFC / ICICI / SBI"
+                      className="w-full border border-slate-300 rounded px-3 py-2 text-xs sm:text-sm outline-none focus:outline-none focus:ring-0 focus:border-[#0067A1]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Account Number</label>
+                    <input
+                      value={upiForm.account_number}
+                      onChange={(e) => setUpiForm({ ...upiForm, account_number: e.target.value })}
+                      placeholder="Account number"
+                      className="w-full border border-slate-300 rounded px-3 py-2 text-xs sm:text-sm outline-none focus:outline-none focus:ring-0 focus:border-[#0067A1]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">IFSC Code</label>
+                    <input
+                      value={upiForm.ifsc_code}
+                      onChange={(e) => setUpiForm({ ...upiForm, ifsc_code: e.target.value })}
+                      placeholder="e.g. HDFC0001234"
+                      className="w-full border border-slate-300 rounded px-3 py-2 text-xs sm:text-sm outline-none focus:outline-none focus:ring-0 focus:border-[#0067A1]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Static UPI QR Image (Upload or URL)</label>
+                  <div className="flex items-center gap-2">
+                    <label className="px-3 py-2 rounded border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer shrink-0">
+                      {uploadingQr ? "Uploading..." : "Upload QR"}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        onChange={handleUploadQrImage}
+                        disabled={uploadingQr}
+                        className="hidden"
+                      />
+                    </label>
+                    <input
+                      value={upiForm.qr_url}
+                      onChange={(e) => setUpiForm({ ...upiForm, qr_url: e.target.value })}
+                      placeholder="Or paste QR image URL"
+                      className="w-full border border-slate-300 rounded px-3 py-2 text-xs sm:text-sm outline-none focus:outline-none focus:ring-0 focus:border-[#0067A1]"
+                    />
+                  </div>
+                  {upiForm.qr_url && (
+                    <div className="mt-2 flex items-center gap-3 p-2 rounded border border-slate-200 bg-slate-50">
+                      <img
+                        src={upiForm.qr_url}
+                        alt="Doctor UPI QR"
+                        className="w-14 h-14 object-contain rounded border border-slate-200 bg-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setUpiForm({ ...upiForm, qr_url: "" })}
+                        className="text-xs text-rose-600 hover:underline font-semibold cursor-pointer"
+                      >
+                        Remove QR
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Cancellation &amp; Refund Policy</label>
+                  <textarea
+                    rows={3}
+                    value={upiForm.cancellation_refund_policy}
+                    onChange={(e) => setUpiForm({ ...upiForm, cancellation_refund_policy: e.target.value })}
+                    placeholder="Handled by clinic under disclosed policy"
+                    className="w-full border border-slate-300 rounded px-3 py-2 text-xs sm:text-sm outline-none focus:outline-none focus:ring-0 focus:border-[#0067A1] resize-y"
+                  />
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={savingUpi || uploadingQr}
+                    className="px-4 py-2 rounded bg-[#0067A1] hover:bg-[#004F7C] text-white text-xs sm:text-sm font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {savingUpi ? "Saving..." : "Save UPI"}
+                  </button>
+                </div>
+              </form>
+
+              <div className="pt-3 border-t border-slate-100 space-y-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  UPI Update History ({upiHistory.length})
+                </h3>
+                {upiHistory.length === 0 ? (
+                  <p className="text-xs text-slate-500">No UPI update history recorded yet.</p>
+                ) : (
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {upiHistory.map((h) => (
+                      <div key={h.id} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="font-bold text-slate-900">v{h.version}</span> •{" "}
+                          <span className="font-semibold text-[#0067A1]">{h.upi_id}</span> •{" "}
+                          <span className="text-slate-700">{h.payee_name}</span>
+                        </div>
+                        <span className="text-[11px] text-slate-500">
+                          {new Date(h.created_at).toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Privacy & Security Card (Screen 03) */}

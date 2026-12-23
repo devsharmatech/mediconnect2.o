@@ -33,6 +33,7 @@ export async function POST(req) {
       doctor_migration_code,
       original_fee,
       discount_amount,
+      payment_flow_mode,
     } = body || {};
 
     // 1. Basic Validation
@@ -97,6 +98,7 @@ export async function POST(req) {
         doctor_migration_code,
         original_fee,
         discount_amount,
+        payment_flow_mode: payment_flow_mode || "legacy_razorpay",
       }
     });
 

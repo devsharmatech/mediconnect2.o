@@ -791,6 +791,12 @@ export default function DoctorDashboardLayout({ children }) {
           icon: FaWallet,
           description: "Appointment payments & history",
         },
+        {
+          href: "/doctor/billing",
+          label: "Billing & Plans",
+          icon: FaWallet,
+          description: "Subscription plans & monthly invoices",
+        },
       ],
     },
     {
@@ -1562,9 +1568,9 @@ export default function DoctorDashboardLayout({ children }) {
 
 
           {/* Page content */}
-          <main className="flex-1 overflow-y-auto px-1 sm:px-4 py-2 sm:py-4 bg-[#F8FAFC] pb-20 md:pb-4">
-            <div className="w-full mx-auto">
-              <div className=" md:min-h-[calc(100vh-12rem)] p-0 sm:p-2">
+          <main className="flex-1 overflow-y-auto px-2 sm:px-3 py-2 sm:py-3 bg-[#F8FAFC] pb-20 md:pb-3">
+            <div className="w-full">
+              <div className="md:min-h-[calc(100vh-12rem)] p-0">
                 {children}
               </div>
             </div>
