@@ -38,6 +38,8 @@ export async function POST(req) {
       family_member_id,
       family_member_details,
       payment_flow_mode,
+      voluntary_utr,
+      payment_proof_url,
     } = body || {};
 
     // 1. Basic Validation
@@ -123,6 +125,8 @@ export async function POST(req) {
         family_member_id: family_member_id || (disease_info?.family_member?.id) || null,
         family_member_details: family_member_details || (disease_info?.family_member) || null,
         payment_flow_mode: payment_flow_mode || "legacy_razorpay",
+        voluntary_utr: voluntary_utr || null,
+        payment_proof_url: payment_proof_url || null,
       }
     });
 

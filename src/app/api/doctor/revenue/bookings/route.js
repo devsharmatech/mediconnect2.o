@@ -53,7 +53,9 @@ export async function GET(req) {
     const bookings = await sql`
       SELECT
         a.id, a.patient_id, a.appointment_date, a.appointment_time, a.appointment_type, a.status,
-        a.payment_status, a.final_fee, a.original_fee, a.commission_rate, a.commission_amount,
+        a.payment_status, a.payment_flow_mode, a.direct_payment_snapshot,
+        a.doctor_payment_declaration_status, a.consultation_receipt_id,
+        a.final_fee, a.original_fee, a.commission_rate, a.commission_amount,
         a.commission_gst_amount, a.doctor_tds_amount, a.doctor_net_payable,
         a.financial_snapshot, a.settlement_status, a.completed_at, a.created_at,
         pd.full_name AS patient_name,
@@ -78,9 +80,18 @@ export async function GET(req) {
       if (!pName || pName.toUpperCase().includes('DE-IDENTIFIED') || pName.toUpperCase().includes('ANONYMIZED')) {
         pName = 'Patient';
       }
+      let directSnap = bk.direct_payment_snapshot;
+      if (typeof directSnap === 'string') {
+        try {
+          directSnap = JSON.parse(directSnap);
+        } catch {
+          directSnap = null;
+        }
+      }
       return {
         ...bk,
         patient_name: pName,
+        direct_payment_snapshot: directSnap || null,
       };
     });
 

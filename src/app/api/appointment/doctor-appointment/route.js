@@ -75,6 +75,12 @@ export async function POST(req) {
         a.disease_info,
         a.appointment_type,
         a.payment_status,
+        a.payment_flow_mode,
+        a.direct_payment_snapshot,
+        a.doctor_payment_declaration_status,
+        a.consultation_receipt_id,
+        a.original_fee,
+        a.final_fee,
         a.razorpay_order_id,
         a.razorpay_payment_id,
         a.clinic_name,
@@ -157,6 +163,21 @@ export async function POST(req) {
       disease_info: a.disease_info,
       appointment_type: a.appointment_type,
       payment_status: a.payment_status,
+      payment_flow_mode: a.payment_flow_mode || null,
+      direct_payment_snapshot:
+        typeof a.direct_payment_snapshot === "string"
+          ? (() => {
+              try {
+                return JSON.parse(a.direct_payment_snapshot);
+              } catch {
+                return null;
+              }
+            })()
+          : a.direct_payment_snapshot || null,
+      doctor_payment_declaration_status: a.doctor_payment_declaration_status || null,
+      consultation_receipt_id: a.consultation_receipt_id || null,
+      original_fee: a.original_fee ?? null,
+      final_fee: a.final_fee ?? null,
       razorpay_order_id: a.razorpay_order_id,
       razorpay_payment_id: a.razorpay_payment_id,
       clinic_name: a.clinic_name,

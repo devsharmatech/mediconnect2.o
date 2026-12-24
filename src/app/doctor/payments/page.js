@@ -636,6 +636,7 @@ export default function DoctorPaymentsPage() {
                     <th className="py-2.5 px-4 w-32">Date & Time</th>
                     <th className="py-2.5 px-4 w-44">Patient</th>
                     <th className="py-2.5 px-4 w-32">Mode</th>
+                    <th className="py-2.5 px-4 w-44">UPI &amp; Proof</th>
                     <th className="py-2.5 px-4 text-right w-24">Gross Fee</th>
                     <th className="py-2.5 px-4 text-center w-20">Comm.</th>
                     <th className="py-2.5 px-4 text-right w-24">Deducted</th>
@@ -652,6 +653,14 @@ export default function DoctorPaymentsPage() {
                         snap = JSON.parse(snap);
                       } catch {
                         snap = null;
+                      }
+                    }
+                    let directSnap = bk.direct_payment_snapshot;
+                    if (typeof directSnap === "string") {
+                      try {
+                        directSnap = JSON.parse(directSnap);
+                      } catch {
+                        directSnap = null;
                       }
                     }
                     const mode = String(bk.appointment_type || "").toLowerCase();
@@ -708,6 +717,32 @@ export default function DoctorPaymentsPage() {
                           </span>
                         </td>
 
+                        {/* Direct UPI & Proof */}
+                        <td className="py-3 px-4 text-[11px]">
+                          {directSnap ? (
+                            <div className="space-y-0.5">
+                              <div className="font-mono font-semibold text-[#0067A1] truncate max-w-[165px]">
+                                {directSnap.upi_id || "Direct UPI"}
+                              </div>
+                              <div className="text-[10px] text-slate-600 font-mono truncate max-w-[165px]">
+                                {directSnap.voluntary_utr ? `UTR: ${directSnap.voluntary_utr}` : "No UTR"}
+                              </div>
+                              {directSnap.payment_proof_url && (
+                                <a
+                                  href={directSnap.payment_proof_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[10px] font-semibold text-[#0067A1] underline"
+                                >
+                                  View Screenshot
+                                </a>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">Platform / Standard</span>
+                          )}
+                        </td>
+
                         {/* Gross Fee */}
                         <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900 tabular-nums">
                           {formatCurrency(fee)}
@@ -744,10 +779,19 @@ export default function DoctorPaymentsPage() {
 
                         {/* Action / Detail */}
                         <td className="py-3 px-4 text-center whitespace-nowrap">
-                          {snap ? (
+                          {(snap || directSnap) ? (
                             <button
-                              onClick={() => setSelectedSnapshot(snap)}
-                              className="text-[11px] font-bold text-[#0067A1] hover:text-[#004F7C] bg-sky-50 hover:bg-sky-100 border border-sky-200 px-2 py-0.5 rounded transition-colors cursor-pointer"
+                              onClick={() =>
+                                setSelectedSnapshot({
+                                  ...(snap || {}),
+                                  service_mode: snap?.service_mode || bk.appointment_type,
+                                  professional_fee: snap?.professional_fee ?? bk.final_fee ?? bk.original_fee ?? 0,
+                                  direct_payment_snapshot: directSnap,
+                                  consultation_receipt_id: bk.consultation_receipt_id,
+                                  doctor_payment_declaration_status: bk.doctor_payment_declaration_status,
+                                })
+                              }
+                              className="text-[11px] font-bold text-[#0067A1] hover:text-[#004F7C] bg-sky-50 hover:bg-sky-100 border border-sky-200 px-2 py-0.5 rounded-[5px] transition-colors cursor-pointer"
                             >
                               View
                             </button>
@@ -1158,11 +1202,53 @@ export default function DoctorPaymentsPage() {
                 </div>
                 <div className="flex justify-between py-2 bg-emerald-50 px-3 rounded-lg font-bold text-emerald-800 text-sm border border-emerald-200">
                   <span>Doctor Net Share Received:</span>
-                  <span className="font-mono text-base">{formatCurrency(selectedSnapshot.doctor_net_payable)}</span>
+                  <span className="font-mono text-base">{formatCurrency(selectedSnapshot.doctor_net_payable ?? selectedSnapshot.professional_fee ?? 0)}</span>
                 </div>
+                {selectedSnapshot.direct_payment_snapshot && (
+                  <div className="p-3 rounded-lg bg-sky-50/70 border border-sky-200 space-y-1.5 text-xs">
+                    <div className="font-bold text-[#0067A1]">Direct UPI Payment Proof</div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500">Received on UPI ID:</span>
+                      <span className="font-mono font-bold text-slate-900">
+                        {selectedSnapshot.direct_payment_snapshot.upi_id || "—"}
+                      </span>
+                    </div>
+                    {selectedSnapshot.direct_payment_snapshot.payee_name && (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-500">Payee Name:</span>
+                        <span className="font-semibold text-slate-800">
+                          {selectedSnapshot.direct_payment_snapshot.payee_name}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500">Patient UTR / Ref:</span>
+                      <span className="font-mono font-semibold text-slate-900">
+                        {selectedSnapshot.direct_payment_snapshot.voluntary_utr || "Not provided"}
+                      </span>
+                    </div>
+                    {selectedSnapshot.direct_payment_snapshot.payment_proof_url && (
+                      <div className="pt-1 space-y-1">
+                        <a
+                          href={selectedSnapshot.direct_payment_snapshot.payment_proof_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[#0067A1] font-semibold underline block"
+                        >
+                          Open Full Screenshot
+                        </a>
+                        <img
+                          src={selectedSnapshot.direct_payment_snapshot.payment_proof_url}
+                          alt="Patient UPI Payment Proof"
+                          className="max-h-40 w-full object-contain rounded-[5px] border border-slate-200 bg-white p-1"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="flex justify-between text-[11px] text-slate-400 pt-1">
-                  <span>Rule: {selectedSnapshot.rule_version}</span>
-                  <span>{formatDate(selectedSnapshot.snapshot_created_at)}</span>
+                  <span>Rule: {selectedSnapshot.rule_version || "Direct UPI"}</span>
+                  <span>{selectedSnapshot.snapshot_created_at ? formatDate(selectedSnapshot.snapshot_created_at) : ""}</span>
                 </div>
               </div>
 

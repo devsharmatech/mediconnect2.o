@@ -21,6 +21,8 @@ import {
   Filter,
   Loader2,
   CheckCircle,
+  CheckCircle2,
+  FileText,
   XCircle,
   PhoneCall,
   CalendarDays,
@@ -96,7 +98,7 @@ function DoctorAppointmentsPage() {
   const [appointments, setAppointments] = useState([]);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
-  const [dateFilter, setDateFilter] = useState("today");
+  const [dateFilter, setDateFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
 
   useEffect(() => {
@@ -152,7 +154,7 @@ function DoctorAppointmentsPage() {
   const [receiptVoluntaryUtr, setReceiptVoluntaryUtr] = useState("");
   const [isGeneratingReceipt, setIsGeneratingReceipt] = useState(false);
 
-  const handleConfirmReceipt = async (action = "confirm") => {
+  const handleConfirmReceipt = async (action = "confirm", alsoApprove = false) => {
     if (!receiptModalApt) return;
     setIsGeneratingReceipt(true);
     try {
@@ -170,7 +172,10 @@ function DoctorAppointmentsPage() {
       });
       const json = await res.json();
       if (json?.success) {
-        toast.success(json.message || "Updated");
+        if (alsoApprove && action === "confirm" && receiptModalApt.status === "booked") {
+          await updateAppointmentStatus(receiptModalApt.id, "approved");
+        }
+        toast.success(alsoApprove ? "Payment verified & appointment approved!" : (json.message || "Updated"));
         setReceiptModalApt(null);
         setReceiptVoluntaryUtr("");
         await loadAppointments(page, dateFilter);
@@ -1269,6 +1274,42 @@ function DoctorAppointmentsPage() {
                               <span className="line-clamp-1">{apt.screening.analysis.summary}</span>
                             </div>
                           )}
+
+                          {(apt.payment_flow_mode === "direct_to_doctor" || apt.direct_payment_snapshot) && (
+                            <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px] pt-1 mt-0.5 border-t border-slate-100/80">
+                              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                <span className="font-semibold text-[#0067A1] truncate">
+                                  UPI: {apt.direct_payment_snapshot?.upi_id || "Direct UPI"}
+                                </span>
+                                {apt.direct_payment_snapshot?.voluntary_utr && (
+                                  <span className="font-mono text-slate-700 bg-white px-1.5 py-0.5 rounded border border-slate-200/80 truncate">
+                                    UTR: {apt.direct_payment_snapshot.voluntary_utr}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {apt.direct_payment_snapshot?.payment_proof_url && (
+                                  <a
+                                    href={apt.direct_payment_snapshot.payment_proof_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-[#0067A1] font-semibold underline"
+                                  >
+                                    Screenshot
+                                  </a>
+                                )}
+                                <span
+                                  className={`px-1.5 py-0.5 rounded font-semibold ${
+                                    apt.consultation_receipt_id
+                                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                      : "bg-amber-50 text-amber-800 border border-amber-200"
+                                  }`}
+                                >
+                                  {apt.consultation_receipt_id ? "Verified" : "Unverified"}
+                                </span>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -1408,12 +1449,16 @@ function DoctorAppointmentsPage() {
                                     onClick={() => {
                                       setReceiptModalApt(apt);
                                       setReceiptPaymentMode("UPI");
-                                      setReceiptVoluntaryUtr("");
+                                      setReceiptVoluntaryUtr(apt.direct_payment_snapshot?.voluntary_utr || "");
                                     }}
-                                    className="h-7.5 px-2.5 rounded-md bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1 shrink-0"
+                                    className="h-7.5 px-2.5 rounded-[5px] bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1 shrink-0"
                                   >
                                     <CheckCircle2 className="w-3 h-3" />
-                                    <span>Confirm Receipt</span>
+                                    <span>
+                                      {apt.direct_payment_snapshot?.voluntary_utr
+                                        ? `Verify Proof (${apt.direct_payment_snapshot.voluntary_utr})`
+                                        : "Verify Proof"}
+                                    </span>
                                   </button>
                                 )
                               )}
@@ -1422,8 +1467,21 @@ function DoctorAppointmentsPage() {
                                 <>
                                   <button
                                     onClick={() => updateAppointmentStatus(apt.id, "approved")}
-                                    disabled={isLoading || isExpired}
-                                    className="h-7.5 px-2.5 rounded-md bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200/70 text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1 shrink-0"
+                                    disabled={
+                                      isLoading ||
+                                      isExpired ||
+                                      (apt.payment_flow_mode === "direct_to_doctor" &&
+                                        Number(apt.final_fee || 0) > 0 &&
+                                        !apt.consultation_receipt_id)
+                                    }
+                                    title={
+                                      apt.payment_flow_mode === "direct_to_doctor" &&
+                                      Number(apt.final_fee || 0) > 0 &&
+                                      !apt.consultation_receipt_id
+                                        ? "Verify payment proof first before approving"
+                                        : "Approve appointment"
+                                    }
+                                    className="h-7.5 px-2.5 rounded-[5px] bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200/70 text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1 shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
                                   >
                                     <CheckSquare className="w-3 h-3" />
                                     Approve
@@ -1727,6 +1785,99 @@ function DoctorAppointmentsPage() {
                     </p>
                   </div>
                 </div>
+
+                {/* Direct UPI Payment & Proof Card */}
+                {(selectedAppointment.payment_flow_mode === "direct_to_doctor" || selectedAppointment.direct_payment_snapshot) && (
+                  <div className="bg-sky-50/60 border border-sky-200 rounded-lg p-3 space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-[#0067A1] uppercase tracking-wider text-[10.5px]">
+                        Direct UPI Payment &amp; Proof
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-[5px] text-[10.5px] font-semibold border ${
+                          selectedAppointment.consultation_receipt_id
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-amber-50 text-amber-800 border-amber-200"
+                        }`}
+                      >
+                        {selectedAppointment.consultation_receipt_id
+                          ? "Verified & Receipt Issued"
+                          : selectedAppointment.doctor_payment_declaration_status === "not_received"
+                            ? "Marked Not Received"
+                            : "Pending Verification"}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-white border border-sky-100 rounded-md p-2.5">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Received on UPI ID</p>
+                        <p className="font-mono font-bold text-slate-900 mt-0.5 break-all">
+                          {selectedAppointment.direct_payment_snapshot?.upi_id || "—"}
+                        </p>
+                        {selectedAppointment.direct_payment_snapshot?.payee_name && (
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            Payee: {selectedAppointment.direct_payment_snapshot.payee_name}
+                          </p>
+                        )}
+                      </div>
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Amount &amp; Patient UTR</p>
+                        <p className="font-bold text-slate-900 mt-0.5">
+                          ₹{Number(selectedAppointment.final_fee ?? selectedAppointment.original_fee ?? selectedAppointment.direct_payment_snapshot?.fee ?? 0)}
+                        </p>
+                        <p className="font-mono text-[11px] text-slate-700 mt-0.5 break-all">
+                          UTR: {selectedAppointment.direct_payment_snapshot?.voluntary_utr || "Not provided"}
+                        </p>
+                      </div>
+                    </div>
+
+                    {selectedAppointment.direct_payment_snapshot?.payment_proof_url ? (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-semibold text-slate-700">Uploaded Payment Screenshot</span>
+                          <a
+                            href={selectedAppointment.direct_payment_snapshot.payment_proof_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[11px] font-semibold text-[#0067A1] underline"
+                          >
+                            Open Full Screenshot
+                          </a>
+                        </div>
+                        <a
+                          href={selectedAppointment.direct_payment_snapshot.payment_proof_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block"
+                        >
+                          <img
+                            src={selectedAppointment.direct_payment_snapshot.payment_proof_url}
+                            alt="Patient UPI Payment Proof"
+                            className="max-h-44 w-full object-contain rounded-[5px] border border-slate-200 bg-white p-1"
+                          />
+                        </a>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-500">No screenshot uploaded by patient.</p>
+                    )}
+
+                    {!selectedAppointment.consultation_receipt_id && !["rejected", "cancelled"].includes(selectedAppointment.status) && (
+                      <div className="pt-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReceiptModalApt(selectedAppointment);
+                            setReceiptPaymentMode("UPI");
+                            setReceiptVoluntaryUtr(selectedAppointment.direct_payment_snapshot?.voluntary_utr || "");
+                          }}
+                          className="px-3 py-1.5 rounded-[5px] bg-[#0067A1] hover:bg-[#004F7C] text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Verify Payment Proof
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Patient Identity & Consent Verification */}
                 {selectedAppointment && !["cancelled", "rejected"].includes(String(selectedAppointment.status).toLowerCase()) && (
@@ -2087,6 +2238,59 @@ function DoctorAppointmentsPage() {
                 {Number(receiptModalApt.final_fee ?? receiptModalApt.original_fee ?? 0)} directly from the patient for this consultation.&rdquo;
               </div>
 
+              <div className="p-3 rounded-lg bg-sky-50/70 border border-sky-200 space-y-2 text-xs">
+                <div className="font-bold text-[#0067A1]">UPI Destination &amp; Patient Payment Proof</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-white border border-sky-100 rounded-md p-2">
+                  <div>
+                    <span className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold block">Received on UPI ID</span>
+                    <strong className="font-mono text-slate-900 break-all">
+                      {receiptModalApt.direct_payment_snapshot?.upi_id || "—"}
+                    </strong>
+                    {receiptModalApt.direct_payment_snapshot?.payee_name && (
+                      <div className="text-[11px] text-slate-500">
+                        {receiptModalApt.direct_payment_snapshot.payee_name}
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold block">Patient UTR / Ref</span>
+                    <strong className="font-mono text-slate-900 break-all">
+                      {receiptModalApt.direct_payment_snapshot?.voluntary_utr || "Not provided"}
+                    </strong>
+                  </div>
+                </div>
+
+                {receiptModalApt.direct_payment_snapshot?.payment_proof_url ? (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-slate-700">Payment Screenshot</span>
+                      <a
+                        href={receiptModalApt.direct_payment_snapshot.payment_proof_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[#0067A1] font-semibold underline"
+                      >
+                        Open Full Screenshot
+                      </a>
+                    </div>
+                    <a
+                      href={receiptModalApt.direct_payment_snapshot.payment_proof_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block"
+                    >
+                      <img
+                        src={receiptModalApt.direct_payment_snapshot.payment_proof_url}
+                        alt="Patient Payment Screenshot"
+                        className="max-h-44 w-full object-contain rounded-[5px] border border-slate-200 bg-white p-1"
+                      />
+                    </a>
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-slate-500">No payment screenshot uploaded by patient.</div>
+                )}
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Payment Mode</label>
@@ -2130,11 +2334,21 @@ function DoctorAppointmentsPage() {
                 <button
                   type="button"
                   disabled={isGeneratingReceipt}
-                  onClick={() => handleConfirmReceipt("confirm")}
-                  className="px-4 py-2 rounded-lg bg-[#0067A1] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                  onClick={() => handleConfirmReceipt("confirm", false)}
+                  className="px-3 py-2 rounded-[5px] border border-[#0067A1] text-[#0067A1] bg-white text-xs font-semibold cursor-pointer disabled:opacity-60"
                 >
-                  {isGeneratingReceipt ? "Generating..." : "Confirm & Generate Receipt"}
+                  {isGeneratingReceipt ? "Processing..." : "Verify Only"}
                 </button>
+                {receiptModalApt.status === "booked" && (
+                  <button
+                    type="button"
+                    disabled={isGeneratingReceipt}
+                    onClick={() => handleConfirmReceipt("confirm", true)}
+                    className="px-4 py-2 rounded-[5px] bg-[#059669] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                  >
+                    {isGeneratingReceipt ? "Approving..." : "Verify & Approve"}
+                  </button>
+                )}
               </div>
             </div>
           </div>

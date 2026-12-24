@@ -344,7 +344,9 @@ async function executeBookAppointment(payload, actorId, careEpisodeId) {
       ${razorpay_order_id || null},
       ${payment_id || null},
       'booked',
-      ${payment_id ? "paid" : (fee > 0 ? "pending" : "not_applicable")},
+      ${payload.payment_flow_mode === "direct_to_doctor"
+        ? (fee > 0 ? "pending_verification" : "not_applicable")
+        : (payment_id ? "paid" : (fee > 0 ? "pending" : "not_applicable"))},
       ${payload.payment_flow_mode === "direct_to_doctor" ? "direct_to_doctor" : "legacy_razorpay"},
       ${payload.direct_payment_snapshot
         ? sql`${JSON.stringify(payload.direct_payment_snapshot)}::jsonb`
@@ -355,6 +357,9 @@ async function executeBookAppointment(payload, actorId, careEpisodeId) {
             qr_url: doctorDetails.verified_qr_url || null,
             payment_details_version: Number(doctorDetails.payment_details_version || 1),
             fee,
+            voluntary_utr: payload.voluntary_utr || null,
+            payment_proof_url: payload.payment_proof_url || null,
+            proof_submitted_at: (payload.voluntary_utr || payload.payment_proof_url) ? new Date().toISOString() : null,
             snapshot_at: new Date().toISOString(),
           })}::jsonb`
         : null},
@@ -398,8 +403,11 @@ async function executeBookAppointment(payload, actorId, careEpisodeId) {
     console.warn("[Doctor Financial Engine] Snapshot freezing warning:", finErr.message);
   }
 
-  // Automatically post to doctor ledger if paid
-  if (payment_id || appointment.payment_status === "paid" || (fee > 0 && appointment.payment_status !== "pending")) {
+  // Automatically post to doctor ledger if paid via legacy razorpay
+  if (
+    payload.payment_flow_mode !== "direct_to_doctor" &&
+    (payment_id || appointment.payment_status === "paid" || (fee > 0 && appointment.payment_status !== "pending"))
+  ) {
     try {
       await postAppointmentCompletionLedger(appointment.id);
     } catch (ledgErr) {

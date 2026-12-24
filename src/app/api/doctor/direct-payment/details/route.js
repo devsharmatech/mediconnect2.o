@@ -4,6 +4,7 @@ import { corsHeaders } from "@/lib/cors";
 import { ensureBillingAndDirectPaySchema } from "@/lib/billing/schema";
 import { getVerifiedDoctorDirectPaymentDetails } from "@/lib/billing/directPaymentService";
 import { logAudit } from "@/lib/layer1/auditLogger";
+import { sendPushAndInAppNotification } from "@/lib/notificationHelper";
 
 export async function OPTIONS() {
   return new Response("OK", { headers: corsHeaders });
@@ -13,6 +14,7 @@ export async function GET(req) {
   try {
     const { searchParams } = new URL(req.url);
     const doctor_id = searchParams.get("doctor_id") || searchParams.get("doctorId");
+    const notify_if_missing = searchParams.get("notify_if_missing") === "true";
     if (!doctor_id) {
       return failure("doctor_id is required", null, 400, { headers: corsHeaders });
     }
@@ -22,9 +24,85 @@ export async function GET(req) {
       return failure("Doctor not found", null, 404, { headers: corsHeaders });
     }
 
-    return success("Verified Doctor direct payment details fetched", details, 200, {
-      headers: corsHeaders,
-    });
+    const docUpi = details.upi_id || details.verified_upi_id;
+    const docQr = details.qr_url || details.verified_qr_url;
+    const docPayee = details.payee_name || details.verified_payee_name;
+    const hasDoctorUpi = Boolean(
+      (docUpi && String(docUpi).trim()) ||
+        (docQr && String(docQr).trim())
+    );
+
+    if (hasDoctorUpi) {
+      return success(
+        "Verified Doctor direct payment details fetched",
+        {
+          ...details,
+          payee_name: docPayee,
+          upi_id: docUpi || null,
+          qr_url: docQr || null,
+          verified_payee_name: docPayee,
+          verified_upi_id: docUpi || null,
+          verified_qr_url: docQr || null,
+          payment_ready: true,
+          using_platform_default: false,
+        },
+        200,
+        { headers: corsHeaders }
+      );
+    }
+
+    // Doctor has not added UPI yet: check Admin default UPI in mediconnect_billing_config
+    const [cfg] = await sql`
+      SELECT payee_name, upi_id, qr_url, bank_name, account_number, ifsc_code
+      FROM mediconnect_billing_config
+      WHERE is_active = true
+      LIMIT 1
+    `.catch(() => []);
+
+    const hasAdminDefault = Boolean(
+      (cfg?.upi_id && String(cfg.upi_id).trim()) ||
+        (cfg?.qr_url && String(cfg.qr_url).trim())
+    );
+
+    if (notify_if_missing) {
+      // Notify doctor to add their UPI ID (best-effort, non-blocking)
+      sendPushAndInAppNotification({
+        user_id: doctor_id,
+        title: "Add Your Direct-Pay UPI ID",
+        message: hasAdminDefault
+          ? "A patient tried to book an appointment. Please add your UPI ID / QR in Billing & Plans or Profile Settings. Meanwhile, platform default UPI is shown."
+          : "A patient tried to book an appointment, but your Direct-Pay UPI ID is missing. Please add your UPI ID / QR in Billing & Plans to accept bookings.",
+        type: "doctor_upi_required",
+        metadata: { doctor_id },
+      }).catch(() => {});
+    }
+
+    if (hasAdminDefault) {
+      const defPayee = cfg.payee_name || "MediConnect.fit Private Limited";
+      return success(
+        "Using MediConnect default UPI details (Doctor UPI pending setup)",
+        {
+          ...details,
+          payee_name: defPayee,
+          upi_id: cfg.upi_id || null,
+          qr_url: cfg.qr_url || null,
+          verified_payee_name: defPayee,
+          verified_upi_id: cfg.upi_id || null,
+          verified_qr_url: cfg.qr_url || null,
+          payment_ready: true,
+          using_platform_default: true,
+        },
+        200,
+        { headers: corsHeaders }
+      );
+    }
+
+    return success(
+      "Doctor has not configured Direct-Pay UPI details yet",
+      { ...details, payment_ready: false, using_platform_default: false },
+      200,
+      { headers: corsHeaders }
+    );
   } catch (err) {
     console.error("GET /api/doctor/direct-payment/details error:", err);
     return failure("Failed to fetch payment details", err.message, 500, {

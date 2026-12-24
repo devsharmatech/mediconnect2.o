@@ -16,6 +16,7 @@ import {
   FaShareAlt,
   FaLock,
   FaCheck,
+  FaCheckCircle,
   FaPills,
   FaFlask,
   FaExclamationTriangle,
@@ -609,6 +610,130 @@ const AppointmentDetailsModal = ({
               </div>
             </div>
           </div>
+
+          {/* Payment Info, UTR & Uploaded Proof Screenshot */}
+          {(() => {
+            const rawSnap = appointment.direct_payment_snapshot;
+            const snap =
+              typeof rawSnap === "string"
+                ? (() => {
+                    try {
+                      return JSON.parse(rawSnap);
+                    } catch {
+                      return null;
+                    }
+                  })()
+                : rawSnap;
+            const hasDirectInfo =
+              appointment.payment_flow_mode === "direct_to_doctor" ||
+              snap?.voluntary_utr ||
+              snap?.payment_proof_url ||
+              snap?.upi_id ||
+              appointment.razorpay_payment_id;
+            if (!hasDirectInfo) return null;
+
+            const declStatus = String(appointment.doctor_payment_declaration_status || "").toUpperCase();
+            const isVerified = Boolean(appointment.consultation_receipt_id) || declStatus === "DOCTOR_CONFIRMED_RECEIVED";
+            return (
+              <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 space-y-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-bold uppercase text-[10.5px] tracking-wider text-[#0067A1]">
+                    <FaCheckCircle className="w-3.5 h-3.5" />
+                    <span>Payment Information &amp; Proof</span>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                      isVerified
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : declStatus === "DOCTOR_DECLARED_NOT_RECEIVED"
+                          ? "bg-rose-50 text-rose-700 border border-rose-200"
+                          : "bg-amber-50 text-amber-800 border border-amber-200"
+                    }`}
+                  >
+                    {isVerified
+                      ? "Verified by Doctor"
+                      : declStatus === "DOCTOR_DECLARED_NOT_RECEIVED"
+                        ? "Marked Not Received"
+                        : "Pending Doctor Verification"}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-[11px]">
+                  {snap?.payee_name && (
+                    <div>
+                      <span className="block text-slate-400 font-medium">Paid To</span>
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        {snap.payee_name} {snap.upi_id ? `(${snap.upi_id})` : ""}
+                      </span>
+                    </div>
+                  )}
+                  {(snap?.voluntary_utr || appointment.razorpay_payment_id) && (
+                    <div>
+                      <span className="block text-slate-400 font-medium">UTR / Transaction Reference</span>
+                      <span className="font-bold font-mono text-slate-900 dark:text-white">
+                        {snap?.voluntary_utr || appointment.razorpay_payment_id}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {snap?.payment_proof_url && (
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <a
+                        href={snap.payment_proof_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block shrink-0"
+                      >
+                        <img
+                          src={snap.payment_proof_url}
+                          alt="Payment Proof"
+                          className="w-12 h-12 rounded-[5px] object-cover border border-slate-200 bg-slate-50"
+                        />
+                      </a>
+                      <div>
+                        <div className="font-semibold text-slate-800 dark:text-slate-200 text-[11px]">
+                          Uploaded Payment Screenshot
+                        </div>
+                        <a
+                          href={snap.payment_proof_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[#0067A1] font-semibold text-[11px] hover:underline"
+                        >
+                          View Full Image
+                        </a>
+                      </div>
+                    </div>
+                    {appointment.consultation_receipt_id && (
+                      <a
+                        href={`/api/consultation/receipt/${appointment.consultation_receipt_id}?format=html&user_id=${appointment.patient_id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 rounded-[5px] bg-[#059669] text-white text-[11px] font-semibold"
+                      >
+                        Official Receipt
+                      </a>
+                    )}
+                  </div>
+                )}
+
+                {!snap?.payment_proof_url && appointment.consultation_receipt_id && (
+                  <div className="pt-2 border-t border-slate-100 flex justify-end">
+                    <a
+                      href={`/api/consultation/receipt/${appointment.consultation_receipt_id}?format=html&user_id=${appointment.patient_id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-[5px] bg-[#059669] text-white text-[11px] font-semibold"
+                    >
+                      Official Receipt
+                    </a>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Medical e-Prescription (Solid & Compact) */}
           {hasPrescription && (

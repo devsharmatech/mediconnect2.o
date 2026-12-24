@@ -26,6 +26,7 @@ export default function AdminDoctorReconciliationPage() {
   const [payeeForm, setPayeeForm] = useState({
     payee_name: "MediConnect.fit Private Limited",
     upi_id: "",
+    qr_url: "",
     bank_name: "",
     account_number: "",
     ifsc_code: "",
@@ -33,6 +34,7 @@ export default function AdminDoctorReconciliationPage() {
     state_code: "",
     legal_address: "",
   });
+  const [uploadingQr, setUploadingQr] = useState(false);
 
   const adminId =
     typeof window !== "undefined"
@@ -59,6 +61,7 @@ export default function AdminDoctorReconciliationPage() {
           setPayeeForm({
             payee_name: cfg.payee_name || "MediConnect.fit Private Limited",
             upi_id: cfg.upi_id || "",
+            qr_url: cfg.qr_url || "",
             bank_name: cfg.bank_name || "",
             account_number: cfg.account_number || "",
             ifsc_code: cfg.ifsc_code || "",
@@ -298,13 +301,49 @@ export default function AdminDoctorReconciliationPage() {
               />
             </div>
             <div>
-              <label className={labelCls}>Verified UPI ID</label>
+              <label className={labelCls}>Verified UPI ID (Default Fallback for Doctors)</label>
               <input
                 placeholder="e.g. mediconnect@icici"
                 value={payeeForm.upi_id}
                 onChange={(e) => setPayeeForm({ ...payeeForm, upi_id: e.target.value })}
                 className={inputCls}
               />
+            </div>
+            <div>
+              <label className={labelCls}>Default UPI QR Image (Upload or URL)</label>
+              <div className="flex items-center gap-2">
+                <label className="px-3 py-2 rounded-[5px] border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer shrink-0">
+                  {uploadingQr ? "Uploading..." : "Upload QR"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setUploadingQr(true);
+                      try {
+                        const fd = new FormData();
+                        fd.append("file", file);
+                        const res = await fetch("/api/cms/upload", { method: "POST", body: fd });
+                        const json = await res.json();
+                        if (json?.success && json?.url) {
+                          setPayeeForm((prev) => ({ ...prev, qr_url: json.url }));
+                          toast.success("QR image uploaded");
+                        } else toast.error("QR upload failed");
+                      } finally {
+                        setUploadingQr(false);
+                      }
+                    }}
+                  />
+                </label>
+                <input
+                  placeholder="Or paste QR image URL"
+                  value={payeeForm.qr_url}
+                  onChange={(e) => setPayeeForm({ ...payeeForm, qr_url: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
             </div>
             <div>
               <label className={labelCls}>Bank Name</label>

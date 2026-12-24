@@ -29,6 +29,7 @@ import {
   FaChevronRight,
 } from "react-icons/fa";
 import { toast } from "react-hot-toast";
+import QRCode from "qrcode";
 import { getDoctorDetailsAction, checkDoctorDiscountAction, checkDoctorFollowupAndPricingAction, getDoctorSlotsAction } from "./actions";
 import { loadRazorpayScript } from "@/lib/razorpay";
 import { LoadingScreen } from "@/components/public-site/ui/LoadingStates";
@@ -171,6 +172,7 @@ function DoctorProfileContent() {
   const [doctor, setDoctor] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [bookingError, setBookingError] = useState("");
   const [selectedDate, setSelectedDate] = useState("");
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [slots, setSlots] = useState([]);
@@ -196,6 +198,21 @@ function DoctorProfileContent() {
   const [doctorMigrationCode, setDoctorMigrationCode] = useState("");
   const [followUpParentId, setFollowUpParentId] = useState(null);
   const [followUpChecked, setFollowUpChecked] = useState(false);
+  const [directPayModal, setDirectPayModal] = useState({
+    open: false,
+    details: null,
+    upiUri: "",
+    dynamicQrUrl: "",
+    qrMode: "dynamic",
+    upiCopied: false,
+    utr: "",
+    proofUrl: "",
+    uploading: false,
+    patientId: null,
+    attemptId: null,
+    idempotencyKey: null,
+    fee: 0,
+  });
   const userManuallyChoseVisitTypeRef = useRef(false);
   const [supportContact, setSupportContact] = useState({
     support_phone: "+91 7289 043888",
@@ -926,62 +943,55 @@ function DoctorProfileContent() {
           console.warn("Failed to log booking attempt:", e);
         }
 
-        const isLoaded = await loadRazorpayScript();
-        if (!isLoaded) {
-          throw new Error(
-            "Failed to load payment gateway. Please check your connection.",
-          );
-        }
-
         // Generate Idempotency Key for this transaction
         const idempotencyKey = crypto.randomUUID();
 
-        // Create Order
-        const orderRes = await fetch("/api/payment/create-order", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            amount: fee,
-            patient_id: patientId,
-            doctor_id: doctorId,
-            appointment_type: appointmentType,
-            idempotency_key: idempotencyKey,
-          }),
+        // Fetch Doctor's Direct-Pay UPI & QR details (or Admin default fallback, and notify doctor if missing)
+        setBookingError("");
+        const dpRes = await fetch(`/api/doctor/direct-payment/details?doctor_id=${doctorId}&notify_if_missing=true`);
+        const dpJson = await dpRes.json();
+        const dpDetails = dpJson?.data || null;
+
+        if (!dpRes.ok || !dpDetails?.payment_ready) {
+          setBookingError(
+            "Doctor has not added their Direct-Pay UPI / QR details yet. A reminder has been sent to the doctor—please try again shortly."
+          );
+          setBooking(false);
+          return;
+        }
+
+        const upiId = dpDetails.upi_id || dpDetails.verified_upi_id || "";
+        const payeeName = dpDetails.payee_name || dpDetails.verified_payee_name || fullName || "MediConnect Doctor";
+        const upiUri = upiId
+          ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payeeName)}&am=${Number(fee).toFixed(2)}&cu=INR&tn=${encodeURIComponent(`MediConnect Consult - ${fullName}`)}`
+          : "";
+        let dynamicQrUrl = "";
+        if (upiUri) {
+          try {
+            dynamicQrUrl = await QRCode.toDataURL(upiUri, {
+              width: 240,
+              margin: 2,
+              color: { dark: "#0F172A", light: "#FFFFFF" },
+            });
+          } catch {}
+        }
+
+        setDirectPayModal({
+          open: true,
+          details: dpDetails,
+          upiUri,
+          dynamicQrUrl,
+          qrMode: dynamicQrUrl ? "dynamic" : "static",
+          upiCopied: false,
+          utr: "",
+          proofUrl: "",
+          uploading: false,
+          patientId,
+          attemptId,
+          idempotencyKey,
+          fee,
         });
-        const orderJson = await orderRes.json();
-        if (!orderRes.ok)
-          throw new Error(orderJson.error || "Failed to create payment order");
-
-        const careEpisodeId = orderJson.data?.care_episode_id || orderJson.care_episode_id;
-
-        const options = {
-          key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID, // Ensure this is set in .env
-          amount: orderJson.data?.order?.amount || orderJson.order?.amount,
-          currency: orderJson.data?.order?.currency || orderJson.order?.currency,
-          name: "MediConnect",
-          description: `Consultation with ${fullName}`,
-          image: `${window.location.origin}/real-logo.png`,
-          order_id: orderJson.data?.order?.id || orderJson.order?.id,
-          handler: async function (response) {
-            await confirmBooking(patientId, {
-              payment_id: response.razorpay_payment_id,
-              order_id: response.razorpay_order_id,
-              signature: response.razorpay_signature,
-            }, careEpisodeId, `${idempotencyKey}-book`, attemptId, fee);
-          },
-          prefill: {
-            name: "", // Can fetch from patient details if available
-            email: "",
-            contact: "",
-          },
-          theme: {
-            color: "#0067A1",
-          },
-        };
-
-        const paymentObject = new window.Razorpay(options);
-        paymentObject.open();
-        setBooking(false); // Wait for handler
+        setBooking(false);
       } else {
         // Free consultation bypass
         let attemptId = null;
@@ -1016,7 +1026,7 @@ function DoctorProfileContent() {
       }
     } catch (e) {
       console.error("Booking initiation error:", e);
-      setError(e.message || "Failed to initiate booking");
+      setBookingError(e.message || "Failed to initiate booking");
       setBooking(false);
     }
   };
@@ -1070,14 +1080,19 @@ function DoctorProfileContent() {
           teleconsultation: teleconsultConsent,
         },
         disease_info: {
-          note: paymentDetails
-            ? `Booked via website | Payment ID: ${paymentDetails.payment_id}`
-            : "Booked via website",
+          note: paymentDetails?.voluntary_utr
+            ? `Direct UPI to Doctor | UTR: ${paymentDetails.voluntary_utr}`
+            : paymentDetails?.payment_id
+              ? `Booked via website | Payment ID: ${paymentDetails.payment_id}`
+              : "Booked via website",
           booked_for: bookedFor,
           family_member: bookedFor === "family_member" ? selectedFamilyMember : null,
         },
         payment_id: paymentDetails?.payment_id || null,
         razorpay_order_id: paymentDetails?.order_id || null,
+        payment_flow_mode: paymentDetails?.payment_flow_mode || "legacy_razorpay",
+        voluntary_utr: paymentDetails?.voluntary_utr || null,
+        payment_proof_url: paymentDetails?.payment_proof_url || null,
         attempt_id: attemptId,
         clinic_name: clinicName,
         clinic_address: clinicAddress,
@@ -2399,6 +2414,12 @@ function DoctorProfileContent() {
                     </p>
                   )}
 
+                  {bookingError && (
+                    <div className="p-3 rounded-md bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                      {bookingError}
+                    </div>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => {
@@ -2586,6 +2607,289 @@ function DoctorProfileContent() {
         }}
         onClose={() => setShowConsentGate(false)}
       />
+
+      {/* Direct UPI Payment Gateway Modal */}
+      {directPayModal.open && directPayModal.details && (() => {
+        const dp = directPayModal.details;
+        const upiId = dp.upi_id || dp.verified_upi_id || "";
+        const payeeName = dp.payee_name || dp.verified_payee_name || fullName;
+        const staticQr = dp.qr_url || dp.verified_qr_url || "";
+        const activeQr = directPayModal.qrMode === "static" && staticQr ? staticQr : (directPayModal.dynamicQrUrl || staticQr);
+        const upiParams = upiId
+          ? `pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payeeName)}&am=${Number(directPayModal.fee).toFixed(2)}&cu=INR&tn=${encodeURIComponent(`MediConnect Consult - ${fullName}`)}`
+          : "";
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3 sm:p-4">
+            <div className="bg-white border border-slate-200 rounded-lg max-w-md w-full overflow-hidden shadow-xl max-h-[92vh] flex flex-col">
+              {/* Branded Solid Gateway Header */}
+              <div className="bg-[#0067A1] text-white px-5 py-4 flex items-center justify-between gap-3 shrink-0">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded bg-white/15 text-[10px] font-bold uppercase tracking-wider">
+                      Direct UPI Pay
+                    </span>
+                    <span className="text-[11px] text-sky-100 truncate">MediConnect Verified</span>
+                  </div>
+                  <h3 className="font-bold text-base truncate mt-1">{payeeName}</h3>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <div className="bg-white text-slate-900 px-3 py-1.5 rounded-[5px] text-right">
+                    <div className="text-[9px] font-bold uppercase text-slate-500 leading-none">Amount</div>
+                    <div className="text-base font-extrabold text-[#0067A1] leading-tight">₹{directPayModal.fee}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDirectPayModal((prev) => ({ ...prev, open: false }))}
+                    className="text-white/80 hover:text-white text-sm font-bold cursor-pointer p-1"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
+                {dp.using_platform_default && (
+                  <div className="p-2.5 rounded-[5px] bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium">
+                    Doctor&apos;s personal UPI is pending setup. Pay to MediConnect Official Default UPI below and upload proof.
+                  </div>
+                )}
+
+                {/* Attractive QR Card */}
+                {activeQr && (
+                  <div className="border border-slate-200 rounded-lg bg-slate-50 p-3.5 flex flex-col items-center space-y-2.5">
+                    {directPayModal.dynamicQrUrl && staticQr && (
+                      <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-[5px] p-1 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setDirectPayModal((prev) => ({ ...prev, qrMode: "dynamic" }))}
+                          className={`px-2.5 py-1 rounded-[5px] font-semibold cursor-pointer ${
+                            directPayModal.qrMode === "dynamic" ? "bg-[#0067A1] text-white" : "text-slate-600"
+                          }`}
+                        >
+                          Auto-Amount QR (₹{directPayModal.fee})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDirectPayModal((prev) => ({ ...prev, qrMode: "static" }))}
+                          className={`px-2.5 py-1 rounded-[5px] font-semibold cursor-pointer ${
+                            directPayModal.qrMode === "static" ? "bg-[#0067A1] text-white" : "text-slate-600"
+                          }`}
+                        >
+                          Doctor Static QR
+                        </button>
+                      </div>
+                    )}
+                    <div className="bg-white p-2.5 rounded-lg border-2 border-[#0067A1]/20 shadow-xs">
+                      <img
+                        src={activeQr}
+                        alt="Scan UPI QR Code"
+                        className="w-44 h-44 object-contain"
+                      />
+                    </div>
+                    <div className="text-center space-y-1.5">
+                      <div className="text-xs font-bold text-slate-800">Scan QR to Pay ₹{directPayModal.fee}</div>
+                      <div className="flex items-center justify-center gap-2 pt-0.5">
+                        {/* Google Pay */}
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-semibold text-slate-700">
+                          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" aria-hidden="true">
+                            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
+                            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+                            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+                          </svg>
+                          GPay
+                        </span>
+                        {/* PhonePe */}
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-semibold text-slate-700">
+                          <span className="w-3.5 h-3.5 rounded-full bg-[#5F259F] text-white text-[9px] font-bold flex items-center justify-center leading-none">
+                            पे
+                          </span>
+                          PhonePe
+                        </span>
+                        {/* Paytm */}
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-extrabold">
+                          <span className="text-[#002970]">Pay</span>
+                          <span className="text-[#00BAF2]">tm</span>
+                        </span>
+                        {/* BHIM UPI */}
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700">
+                          <svg className="w-3 h-3" viewBox="0 0 24 24" aria-hidden="true">
+                            <path fill="#F37920" d="M4 3l8 9-8 9V3z" />
+                            <path fill="#0E8A42" d="M12 3l8 9-8 9V3z" />
+                          </svg>
+                          BHIM
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* UPI ID Copy & Open Payment App Buttons */}
+                {upiId && (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-[5px] px-3 py-2">
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">UPI ID</div>
+                        <div className="text-xs sm:text-sm font-bold text-[#0067A1] truncate">{upiId}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(upiId);
+                          toast.success("UPI ID copied!");
+                          setDirectPayModal((prev) => ({ ...prev, upiCopied: true }));
+                          setTimeout(() => setDirectPayModal((prev) => ({ ...prev, upiCopied: false })), 2000);
+                        }}
+                        className={`px-3 py-1.5 rounded-[5px] text-xs font-semibold cursor-pointer shrink-0 transition-colors ${
+                          directPayModal.upiCopied
+                            ? "bg-[#059669] text-white"
+                            : "bg-white border border-slate-300 hover:bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {directPayModal.upiCopied ? "Copied ✓" : "Copy UPI"}
+                      </button>
+                    </div>
+
+                    {/* Open Payment App Actions with Brand Logos */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <a
+                        href={`upi://pay?${upiParams}`}
+                        className="py-2 px-2.5 rounded-[5px] bg-[#059669] hover:bg-[#047857] text-white text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5"
+                      >
+                        <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                          <path fill="#FFFFFF" d="M5 3l7 9-7 9V3zm7 0l7 9-7 9V3z" />
+                        </svg>
+                        <span>UPI App</span>
+                      </a>
+                      <a
+                        href={`tez://upi/pay?${upiParams}`}
+                        className="py-2 px-2.5 rounded-[5px] border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5"
+                      >
+                        <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                          <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
+                          <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+                          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+                        </svg>
+                        <span>GPay</span>
+                      </a>
+                      <a
+                        href={`phonepe://pay?${upiParams}`}
+                        className="py-2 px-2.5 rounded-[5px] border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5"
+                      >
+                        <span className="w-4 h-4 rounded-full bg-[#5F259F] text-white text-[10px] font-bold flex items-center justify-center leading-none shrink-0">
+                          पे
+                        </span>
+                        <span>PhonePe</span>
+                      </a>
+                      <a
+                        href={`paytmmp://pay?${upiParams}`}
+                        className="py-2 px-2.5 rounded-[5px] border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer inline-flex items-center justify-center"
+                      >
+                        <span className="font-extrabold text-[#002970]">Pay</span>
+                        <span className="font-extrabold text-[#00BAF2]">tm</span>
+                      </a>
+                    </div>
+                  </div>
+                )}
+
+                {/* Step 2: Payment Proof */}
+                <div className="border-t border-slate-200 pt-3 space-y-3">
+                  <div className="text-xs font-bold text-slate-800">Enter Payment Proof to Confirm Booking</div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      UTR / Transaction Reference Number *
+                    </label>
+                    <input
+                      value={directPayModal.utr}
+                      onChange={(e) => setDirectPayModal((prev) => ({ ...prev, utr: e.target.value }))}
+                      placeholder="Enter 12-digit UTR / UPI Ref No."
+                      className="w-full border border-slate-300 rounded-[5px] px-3 py-2 text-xs sm:text-sm outline-none focus:border-[#0067A1]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Payment Screenshot (Recommended)
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setDirectPayModal((prev) => ({ ...prev, uploading: true }));
+                        try {
+                          const fd = new FormData();
+                          fd.append("file", file);
+                          const upRes = await fetch("/api/cms/upload", { method: "POST", body: fd });
+                          const upJson = await upRes.json();
+                          if (upJson?.success && upJson?.url) {
+                            setDirectPayModal((prev) => ({ ...prev, proofUrl: upJson.url, uploading: false }));
+                            toast.success("Screenshot uploaded");
+                          } else {
+                            setDirectPayModal((prev) => ({ ...prev, uploading: false }));
+                            toast.error("Failed to upload payment screenshot");
+                          }
+                        } catch {
+                          setDirectPayModal((prev) => ({ ...prev, uploading: false }));
+                          toast.error("Failed to upload payment screenshot");
+                        }
+                      }}
+                      className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-[5px] file:border file:border-slate-300 file:text-xs file:font-semibold file:bg-white file:text-slate-700 hover:file:bg-slate-50 cursor-pointer"
+                    />
+                    {directPayModal.uploading && (
+                      <p className="text-[11px] text-[#0067A1] mt-1 font-medium">Uploading screenshot...</p>
+                    )}
+                    {directPayModal.proofUrl && (
+                      <p className="text-[11px] text-emerald-700 mt-1 font-semibold">Screenshot uploaded ✓</p>
+                    )}
+                  </div>
+                </div>
+
+                {dp.cancellation_refund_policy && (
+                  <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-[5px] p-2.5">
+                    <strong>Policy:</strong> {dp.cancellation_refund_policy}
+                  </p>
+                )}
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setDirectPayModal((prev) => ({ ...prev, open: false }))}
+                    className="px-4 py-2 rounded-[5px] border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={booking || directPayModal.uploading || (!directPayModal.utr.trim() && !directPayModal.proofUrl)}
+                    onClick={async () => {
+                      const snap = directPayModal;
+                      setDirectPayModal((prev) => ({ ...prev, open: false }));
+                      await confirmBooking(
+                        snap.patientId,
+                        {
+                          payment_flow_mode: "direct_to_doctor",
+                          voluntary_utr: snap.utr.trim() || null,
+                          payment_proof_url: snap.proofUrl || null,
+                        },
+                        null,
+                        `${snap.idempotencyKey}-book`,
+                        snap.attemptId,
+                        snap.fee
+                      );
+                    }}
+                    className="px-4 py-2 rounded-[5px] bg-[#0067A1] hover:bg-[#005585] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {booking ? "Submitting..." : "Submit Proof & Book"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {isLoginOpen && (
         <LoginModal

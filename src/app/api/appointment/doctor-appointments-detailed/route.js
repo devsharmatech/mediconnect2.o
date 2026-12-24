@@ -151,6 +151,7 @@ export async function POST(req) {
         a.final_fee,
         a.original_fee,
         a.payment_flow_mode,
+        a.direct_payment_snapshot,
         a.doctor_payment_declaration_status,
         a.consultation_receipt_id,
         a.razorpay_order_id,
@@ -329,6 +330,16 @@ export async function POST(req) {
         final_fee: a.final_fee,
         original_fee: a.original_fee,
         payment_flow_mode: a.payment_flow_mode || "legacy_razorpay",
+        direct_payment_snapshot:
+          typeof a.direct_payment_snapshot === "string"
+            ? (() => {
+                try {
+                  return JSON.parse(a.direct_payment_snapshot);
+                } catch {
+                  return null;
+                }
+              })()
+            : a.direct_payment_snapshot || null,
         doctor_payment_declaration_status: a.doctor_payment_declaration_status || "AWAITING_DOCTOR_CONFIRMATION",
         consultation_receipt_id: a.consultation_receipt_id || null,
         razorpay_order_id: a.razorpay_order_id,
