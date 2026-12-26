@@ -30,6 +30,7 @@ import {
   ShieldCheck,
   Loader2,
   TestTube2,
+  MoreVertical,
 } from "lucide-react";
 import { getLoggedInUser } from "@/lib/authHelpers";
 import { useRouter } from "next/navigation";
@@ -143,6 +144,35 @@ export default function LabOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState(null);
+  const [menuState, setMenuState] = useState(null); // { order, cfg, normStatus, top, left }
+
+  useEffect(() => {
+    const closeMenu = () => setMenuState(null);
+    if (menuState) {
+      window.addEventListener("click", closeMenu);
+      window.addEventListener("scroll", closeMenu, true);
+      window.addEventListener("resize", closeMenu);
+      return () => {
+        window.removeEventListener("click", closeMenu);
+        window.removeEventListener("scroll", closeMenu, true);
+        window.removeEventListener("resize", closeMenu);
+      };
+    }
+  }, [menuState]);
+
+  const openMenu = (e, order, cfg, normStatus) => {
+    e.stopPropagation();
+    if (menuState?.order?.id === order.id) {
+      setMenuState(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const w = 160;
+    const h = 175;
+    const top = rect.bottom + h > window.innerHeight ? Math.max(8, rect.top - h - 4) : rect.bottom + 4;
+    const left = Math.max(8, rect.right - w);
+    setMenuState({ order, cfg, normStatus, top, left });
+  };
 
   // Tab & Filters
   const [activeTab, setActiveTab] = useState("all"); // "all" | "pending" | "in_progress" | "completed" | "rejected"
@@ -748,6 +778,18 @@ export default function LabOrdersPage() {
                             {o.payment_status}
                           </div>
                         )}
+                        {(() => {
+                          let snap = o.direct_payment_snapshot;
+                          if (typeof snap === "string") {
+                            try { snap = JSON.parse(snap); } catch { snap = null; }
+                          }
+                          if (!snap?.voluntary_utr) return null;
+                          return (
+                            <div className="text-[9.5px] font-mono font-semibold text-[#0067A1] mt-0.5">
+                              UTR: {snap.voluntary_utr}
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       {/* Column 6: Date */}
@@ -764,48 +806,21 @@ export default function LabOrdersPage() {
                         </div>
                       </td>
 
-                      {/* Column 7: Quick Actions */}
+                      {/* Column 7: 3-Dot Actions Menu */}
                       <td className="p-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {/* Next Status Action button if applicable */}
-                          {cfg.nextActionStatus && (
-                            <button
-                              onClick={() =>
-                                handleUpdateOrderStatus(o.id, cfg.nextActionStatus)
-                              }
-                              disabled={isUpdatingThis}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer disabled:opacity-50"
-                            >
-                              {isUpdatingThis ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                              )}
-                              <span>{cfg.nextActionLabel}</span>
-                            </button>
+                        <button
+                          type="button"
+                          onClick={(e) => openMenu(e, o, cfg, normStatus)}
+                          disabled={isUpdatingThis}
+                          className="p-1.5 rounded-[5px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-[#0067A1] hover:bg-slate-50 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center justify-center"
+                          aria-label="Order actions"
+                        >
+                          {isUpdatingThis ? (
+                            <Loader2 className="w-4 h-4 animate-spin text-[#0067A1]" />
+                          ) : (
+                            <MoreVertical className="w-4 h-4" />
                           )}
-
-                          {/* Quick Reject button if pending */}
-                          {(normStatus === "pending" || normStatus === "sent_to_lab") && (
-                            <button
-                              onClick={() => handleUpdateOrderStatus(o.id, "rejected")}
-                              disabled={isUpdatingThis}
-                              className="inline-flex items-center gap-1 px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-xl text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                              <span>Reject</span>
-                            </button>
-                          )}
-
-                          {/* View details button */}
-                          <button
-                            onClick={() => router.push(`/lab/orders/${o.id}`)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#0067A1] hover:bg-[#005585] text-white rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>View</span>
-                          </button>
-                        </div>
+                        </button>
                       </td>
                     </tr>
                   );
@@ -878,6 +893,74 @@ export default function LabOrdersPage() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Fixed-position 3-dot dropdown menu (never clipped by table overflow) */}
+      {menuState && (
+        <div
+          style={{ top: menuState.top, left: menuState.left }}
+          onClick={(e) => e.stopPropagation()}
+          className="fixed z-50 w-[160px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-[5px] shadow-lg py-1 text-xs"
+        >
+          {menuState.cfg?.nextActionStatus && (
+            <button
+              type="button"
+              onClick={() => {
+                const oid = menuState.order.id;
+                const next = menuState.cfg.nextActionStatus;
+                setMenuState(null);
+                handleUpdateOrderStatus(oid, next);
+              }}
+              className="w-full px-3 py-2 text-left hover:bg-emerald-50 dark:hover:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 flex items-center gap-2 cursor-pointer font-semibold"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>{menuState.cfg.nextActionLabel}</span>
+            </button>
+          )}
+
+          {(menuState.normStatus === "pending" || menuState.normStatus === "sent_to_lab") && (
+            <button
+              type="button"
+              onClick={() => {
+                const oid = menuState.order.id;
+                setMenuState(null);
+                handleUpdateOrderStatus(oid, "rejected");
+              }}
+              className="w-full px-3 py-2 text-left hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 dark:text-rose-400 flex items-center gap-2 cursor-pointer font-semibold"
+            >
+              <XCircle className="w-3.5 h-3.5" />
+              <span>Reject</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              const oid = menuState.order.id;
+              setMenuState(null);
+              router.push(`/lab/orders/${oid}`);
+            }}
+            className="w-full px-3 py-2 text-left hover:bg-sky-50 dark:hover:bg-sky-950/30 text-[#0067A1] dark:text-sky-400 flex items-center gap-2 cursor-pointer font-semibold"
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Verify Proof</span>
+          </button>
+
+          <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
+
+          <button
+            type="button"
+            onClick={() => {
+              const oid = menuState.order.id;
+              setMenuState(null);
+              router.push(`/lab/orders/${oid}`);
+            }}
+            className="w-full px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-2 cursor-pointer font-medium"
+          >
+            <Eye className="w-3.5 h-3.5 text-[#0067A1]" />
+            <span>View Details</span>
+          </button>
         </div>
       )}
     </div>

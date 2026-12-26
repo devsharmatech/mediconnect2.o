@@ -421,6 +421,16 @@ export default function Navbar({ onMenuClick, sidebarOpen }) {
                         Settings
                       </span>
                     </Link>
+                    <Link
+                      href="/dashboard"
+                      onClick={() => setProfileOpen(false)}
+                      className="flex items-center space-x-3 w-full p-3 rounded-lg hover:bg-sky-50 dark:hover:bg-sky-900/20 text-[#0067A1] dark:text-sky-400 transition-colors cursor-pointer"
+                    >
+                      <Heart size={18} />
+                      <span className="text-sm font-medium">
+                        Patient Panel
+                      </span>
+                    </Link>
                     <div className="border-t border-gray-200 dark:border-gray-700 my-1"></div>
                     <button
                       onClick={() => {

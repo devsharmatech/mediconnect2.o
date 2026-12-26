@@ -6,6 +6,7 @@ import {
   generate10DayLabPayoutBatches,
   get10DayPeriodBounds,
 } from '@/lib/labFinancialEngine';
+import { getLabPlatformConfig } from '@/lib/lab/schema';
 
 export async function GET(req) {
   try {
@@ -128,10 +129,13 @@ export async function GET(req) {
       };
     });
 
+    const cfg = await getLabPlatformConfig();
     return NextResponse.json({
       success: true,
+      commissions_frozen: !cfg.commissions_enabled,
       data: {
         ...summary.data,
+        commissions_frozen: !cfg.commissions_enabled,
         categories,
         orders,
         pagination: {
@@ -152,6 +156,15 @@ export async function GET(req) {
 
 export async function POST(req) {
   try {
+    const cfg = await getLabPlatformConfig();
+    if (!cfg.commissions_enabled) {
+      return NextResponse.json({
+        success: false,
+        code: "COMMISSIONS_FROZEN",
+        error: "New diagnostic commission payout batches are disabled. Historical ledger remains read-only.",
+      }, { status: 409 });
+    }
+
     const caller = await resolveCallerFromRequest(req);
     if (caller && caller.role !== 'admin') {
       return NextResponse.json({ success: false, error: "Forbidden: Admin access required" }, { status: 403 });

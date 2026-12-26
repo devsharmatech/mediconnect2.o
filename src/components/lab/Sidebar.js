@@ -15,6 +15,7 @@ import {
   Microscope,
   UserCheck,
   Heart,
+  CreditCard,
 } from "lucide-react";
 import { getLoggedInUser, logoutUser } from "@/lib/authHelpers";
 
@@ -81,6 +82,11 @@ export default function LabSidebar({
       name: "Test Catalog",
       icon: Beaker,
       path: "/lab/tests",
+    },
+    {
+      name: "Billing & Plans",
+      icon: CreditCard,
+      path: "/lab/billing",
     },
     {
       name: "Lab Profile",

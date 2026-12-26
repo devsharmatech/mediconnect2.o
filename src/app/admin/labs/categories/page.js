@@ -139,6 +139,22 @@ export default function AdminLabCategoriesPage() {
 
   return (
     <div className="p-5 mt-10 w-full mx-auto space-y-8 animate-in fade-in duration-500">
+      {/* Historical Read-Only Banner */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-[5px] bg-amber-50 border border-amber-200 text-amber-900">
+        <div className="flex items-start gap-2.5">
+          <Lock className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" />
+          <div className="text-xs sm:text-sm">
+            <strong className="font-bold">Historical Read-Only:</strong> New diagnostic commission rates and mappings are disabled under Direct Lab UPI billing. Historical tiers remain preserved here for audit reference.
+          </div>
+        </div>
+        <Link
+          href="/admin/finance/lab-plans"
+          className="px-3 py-1.5 rounded-[5px] bg-[#0067A1] hover:bg-[#005282] text-white text-xs font-semibold shrink-0 text-center"
+        >
+          Lab Plans
+        </Link>
+      </div>
+
       {/* Header Section - Matches Other Admin Pages */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div>

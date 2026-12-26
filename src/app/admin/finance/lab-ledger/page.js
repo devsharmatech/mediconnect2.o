@@ -531,6 +531,19 @@ export default function LabLedgerAdminPage() {
 
   return (
     <div className="w-full max-w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      {/* Historical Read-Only Banner */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-[5px] bg-amber-50 border border-amber-200 text-amber-900">
+        <div className="text-xs sm:text-sm">
+          <strong className="font-bold">Historical Diagnostic Ledger (Read-Only):</strong> Patients now pay labs directly via UPI. New commission payout batches are disabled. Use Lab Billing for technology subscriptions and invoices.
+        </div>
+        <a
+          href="/admin/finance/lab-billing"
+          className="px-3 py-1.5 rounded-[5px] bg-[#0067A1] hover:bg-[#005282] text-white text-xs font-semibold shrink-0 text-center"
+        >
+          Lab Billing
+        </a>
+      </div>
+
       {/* ── HEADER ───────────────────────────────────────────────────────── */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-gray-200 dark:border-gray-700 pb-5">
         <div>

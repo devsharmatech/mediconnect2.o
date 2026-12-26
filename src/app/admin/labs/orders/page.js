@@ -39,6 +39,7 @@ import {
   Download
 } from "lucide-react";
 
+import LabPaymentProofCard from "@/components/lab/LabPaymentProofCard";
 dayjs.extend(relativeTime);
 
 export default function AdminLabOrdersPage() {
@@ -891,11 +892,18 @@ export default function AdminLabOrdersPage() {
                     </div>
                   )}
 
-                  {/* Payment & Razorpay Audit */}
+                  {/* Direct Lab UPI Payment Verification & Reconciliation */}
+                  <LabPaymentProofCard
+                    order={orderDetail.order}
+                    canVerify={true}
+                    onVerified={() => handleOpenDetail(orderDetail.order.id)}
+                  />
+
+                  {/* Historical Payment & Razorpay Audit (Preserved Read-Only) */}
                   <div className="bg-slate-50/50 dark:bg-slate-800/30 rounded-xl p-4 border border-slate-200 dark:border-slate-800 space-y-2.5">
                     <h4 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <CreditCard className="w-4 h-4 text-[#0067A1]" />
-                      <span>Payment Gateway Audit</span>
+                      <span>Historical Payment Audit (Legacy)</span>
                     </h4>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs font-mono">
                       <div>

@@ -25,10 +25,17 @@ export async function GET(req, { params }) {
                     ld.lab_name,
                     ld.address as lab_address,
                     ld.phone_number as lab_phone,
+                    ld.email as lab_email,
+                    ld.license_number as lab_license,
+                    ld.gst_number as lab_gst_number,
+                    COALESCE(ld.logo_url, lu.profile_picture) as lab_logo_url,
                     ld.opening_hours,
-                    ld.accepts_home_collection
+                    ld.accepts_home_collection,
+                    pd.full_name as patient_name
                 FROM lab_test_orders lto
                 LEFT JOIN lab_details ld ON ld.id = lto.lab_id
+                LEFT JOIN users lu ON lu.id = lto.lab_id
+                LEFT JOIN patient_details pd ON pd.id = lto.patient_id
                 WHERE lto.id = ${id} AND lto.patient_id = ${patient_id}
                 LIMIT 1
             `;
@@ -39,10 +46,17 @@ export async function GET(req, { params }) {
                     ld.lab_name,
                     ld.address as lab_address,
                     ld.phone_number as lab_phone,
+                    ld.email as lab_email,
+                    ld.license_number as lab_license,
+                    ld.gst_number as lab_gst_number,
+                    COALESCE(ld.logo_url, lu.profile_picture) as lab_logo_url,
                     ld.opening_hours,
-                    ld.accepts_home_collection
+                    ld.accepts_home_collection,
+                    pd.full_name as patient_name
                 FROM lab_test_orders lto
                 LEFT JOIN lab_details ld ON ld.id = lto.lab_id
+                LEFT JOIN users lu ON lu.id = lto.lab_id
+                LEFT JOIN patient_details pd ON pd.id = lto.patient_id
                 WHERE lto.id = ${id}
                 LIMIT 1
             `;

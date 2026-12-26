@@ -46,6 +46,7 @@ import {
 import toast from "react-hot-toast";
 import { useRouter, useParams } from "next/navigation";
 import { buildPrescriptionHtml } from "@/lib/buildPrescriptionHtml";
+import LabPaymentProofCard from "@/components/lab/LabPaymentProofCard";
 
 function formatDateOfBirth(dobString) {
   if (!dobString) return null;
@@ -894,8 +895,8 @@ export default function LabOrderDetails() {
         </button>
       </div>
 
-      {/* Hero Banner */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#0067A1] via-[#007db8] to-[#005585] rounded-lg p-5 sm:p-6 text-white shadow-xs border border-[#005585]">
+      {/* Hero Banner (Solid MediConnect Blue — No Gradients) */}
+      <div className="relative overflow-hidden bg-[#0067A1] rounded-[6px] p-5 sm:p-6 text-white border border-[#005585]">
         <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-2 px-2.5 py-0.5 bg-white/15 backdrop-blur-md rounded border border-white/20 text-white text-xs font-semibold mb-2">
@@ -979,85 +980,89 @@ export default function LabOrderDetails() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               {/* Left Column - Patient & Consent */}
               <div className="lg:col-span-2 space-y-6">
-                {/* Patient Card */}
-                <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xs border border-gray-200/80 dark:border-gray-700 overflow-hidden">
-                  <div className="bg-gradient-to-r from-teal-50 to-emerald-50 dark:from-teal-900/20 dark:to-emerald-900/20 px-6 py-4 border-b border-gray-100 dark:border-gray-700">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 bg-teal-100 dark:bg-[#003358]/40 rounded-md">
-                        <User className="w-5 h-5 text-[#0067A1] dark:text-[#0080C6]" />
+                {/* Direct UPI Payment Proof & Verification Card */}
+                <LabPaymentProofCard
+                  order={order}
+                  canVerify={true}
+                  labId={order?.lab_id}
+                  onVerified={(updated) => setOrder((prev) => ({ ...prev, ...(updated || {}) }))}
+                />
+
+                {/* Patient Card (Modern Clinical Design) */}
+                <div className="bg-white dark:bg-slate-800 rounded-[6px] border border-slate-200 dark:border-slate-700 overflow-hidden">
+                  <div className="bg-slate-50 dark:bg-slate-900/60 px-5 py-3.5 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-[5px] bg-[#0067A1]/10 text-[#0067A1] flex items-center justify-center shrink-0">
+                        <User className="w-4 h-4" />
                       </div>
-                      <h2 className="text-xl font-bold text-gray-800 dark:text-white">Patient Details</h2>
-                      <span className="ml-auto inline-flex items-center gap-1 px-2.5 py-1 bg-teal-100 dark:bg-teal-900/40 text-teal-800 dark:text-teal-300 rounded-md text-xs font-semibold">
-                        <ShieldCheck className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                        DPDP Protected
-                      </span>
+                      <div>
+                        <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-tight">
+                          Patient Details
+                        </h2>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Contact fields masked for privacy compliance
+                        </p>
+                      </div>
                     </div>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-[5px] text-[11px] font-semibold shrink-0">
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>DPDP Protected</span>
+                    </span>
                   </div>
-                  <div className="p-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
-                      <DetailCard
-                        icon={<User className="w-5 h-5" />}
-                        label="Full Name"
-                        value={order.patient?.details?.full_name}
-                        color="blue"
-                      />
-                      <DetailCard
-                        icon={<Phone className="w-5 h-5" />}
-                        label="Phone Number"
-                        value={order.patient?.phone_number}
-                        color="green"
-                      />
-                      <DetailCard
-                        icon={<Mail className="w-5 h-5" />}
-                        label="Email"
-                        value={order.patient?.details?.email}
-                        color="purple"
-                      />
-                      <DetailCard
-                        icon={<Activity className="w-5 h-5" />}
-                        label="Gender"
-                        value={
-                          order.patient?.details?.gender
+
+                  <div className="p-5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+                      {[
+                        { label: "Full Name", value: order.patient?.details?.full_name, icon: User },
+                        { label: "Phone Number", value: order.patient?.phone_number, icon: Phone, mono: true },
+                        { label: "Email Address", value: order.patient?.details?.email, icon: Mail },
+                        {
+                          label: "Gender",
+                          value: order.patient?.details?.gender
                             ? order.patient.details.gender.charAt(0).toUpperCase() +
                               order.patient.details.gender.slice(1).toLowerCase()
-                            : null
-                        }
-                        color="pink"
-                      />
-                      <DetailCard
-                        icon={<MapPin className="w-5 h-5" />}
-                        label="Address"
-                        value={order.patient?.details?.address}
-                        color="orange"
-                      />
-                      <DetailCard
-                        icon={<HeartPulse className="w-5 h-5" />}
-                        label="Blood Group"
-                        value={order.patient?.details?.blood_group}
-                        color="red"
-                      />
-                      <DetailCard
-                        icon={<Calendar className="w-5 h-5" />}
-                        label="Date of Birth"
-                        value={formatDateOfBirth(order.patient?.details?.date_of_birth)}
-                        color="indigo"
-                      />
-                      <DetailCard
-                        icon={<Phone className="w-5 h-5" />}
-                        label="Emergency Contact"
-                        value={order.patient?.details?.emergency_contact}
-                        color="amber"
-                      />
+                            : null,
+                          icon: Activity,
+                        },
+                        { label: "Blood Group", value: order.patient?.details?.blood_group, icon: HeartPulse },
+                        { label: "Date of Birth", value: formatDateOfBirth(order.patient?.details?.date_of_birth), icon: Calendar },
+                        { label: "Emergency Contact", value: order.patient?.details?.emergency_contact, icon: Phone },
+                        { label: "Address", value: order.patient?.details?.address, icon: MapPin },
+                      ].map((field) => {
+                        const FieldIcon = field.icon;
+                        return (
+                          <div
+                            key={field.label}
+                            className="flex items-start gap-2.5 pb-3 border-b border-slate-100 dark:border-slate-700/70 last:border-b-0"
+                          >
+                            <FieldIcon className="w-3.5 h-3.5 text-slate-400 mt-1 shrink-0" />
+                            <div className="min-w-0 flex-1">
+                              <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+                                {field.label}
+                              </p>
+                              <p
+                                className={`text-xs sm:text-sm mt-0.5 break-words ${
+                                  field.value
+                                    ? `font-semibold text-slate-900 dark:text-slate-100 ${field.mono ? "font-mono" : ""}`
+                                    : "font-normal text-slate-400"
+                                }`}
+                              >
+                                {field.value || "Not provided"}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
 
                     {/* Patient Notes */}
                     {order.patient_notes && (
-                      <div className="mt-6 p-4 bg-teal-50 dark:bg-[#003358]/20 border border-teal-200 dark:border-teal-800 rounded-lg">
-                        <div className="flex items-start gap-3">
-                          <MessageSquare className="w-5 h-5 text-[#0067A1] dark:text-[#0080C6] flex-shrink-0 mt-0.5" />
+                      <div className="mt-4 p-3.5 bg-sky-50/70 dark:bg-slate-900/50 border border-sky-200 dark:border-slate-700 rounded-[5px]">
+                        <div className="flex items-start gap-2.5">
+                          <MessageSquare className="w-4 h-4 text-[#0067A1] flex-shrink-0 mt-0.5" />
                           <div>
-                            <h4 className="font-semibold text-[#0067A1] dark:text-teal-300 mb-1">Patient Notes</h4>
-                            <p className="text-[#004F7C] dark:text-[#0080C6]">{order.patient_notes}</p>
+                            <h4 className="text-xs font-bold text-[#0067A1] mb-0.5">Patient Notes</h4>
+                            <p className="text-xs text-slate-700 dark:text-slate-300">{order.patient_notes}</p>
                           </div>
                         </div>
                       </div>
@@ -1072,13 +1077,13 @@ export default function LabOrderDetails() {
               <div className="space-y-6">
                 {/* Doctor Card */}
                 {order.prescription?.doctor && (
-                  <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xs border border-gray-200/80 dark:border-gray-700 overflow-hidden">
-                    <div className="bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-emerald-900/20 px-6 py-4 border-b border-gray-100 dark:border-gray-700">
-                      <div className="flex items-center gap-3">
-                        <div className="p-2 bg-green-100 dark:bg-green-900/40 rounded-md">
-                          <Stethoscope className="w-5 h-5 text-green-600 dark:text-green-400" />
+                  <div className="bg-white dark:bg-slate-800 rounded-[6px] border border-slate-200 dark:border-slate-700 overflow-hidden">
+                    <div className="bg-slate-50 dark:bg-slate-900/60 px-5 py-3.5 border-b border-slate-200 dark:border-slate-700">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 bg-[#0067A1]/10 text-[#0067A1] rounded-[5px] flex items-center justify-center">
+                          <Stethoscope className="w-4 h-4" />
                         </div>
-                        <h2 className="text-xl font-bold text-gray-800 dark:text-white">Doctor Details</h2>
+                        <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Doctor Details</h2>
                       </div>
                     </div>
                     <div className="p-6">
@@ -1129,35 +1134,35 @@ export default function LabOrderDetails() {
                 )}
 
                 {/* Lab Notes Card */}
-                <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xs border border-gray-200/80 dark:border-gray-700 overflow-hidden">
-                  <div className="bg-gradient-to-r from-gray-50 to-slate-50 dark:from-gray-900/20 dark:to-gray-800/20 px-6 py-4 border-b border-gray-100 dark:border-gray-700">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 bg-gray-100 dark:bg-gray-700 rounded-md">
-                        <FileText className="w-5 h-5 text-gray-600 dark:text-gray-400" />
+                <div className="bg-white dark:bg-slate-800 rounded-[6px] border border-slate-200 dark:border-slate-700 overflow-hidden">
+                  <div className="bg-slate-50 dark:bg-slate-900/60 px-5 py-3.5 border-b border-slate-200 dark:border-slate-700">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 bg-slate-200/70 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-[5px] flex items-center justify-center">
+                        <FileText className="w-4 h-4" />
                       </div>
-                      <h2 className="text-xl font-bold text-gray-800 dark:text-white">Lab Notes</h2>
+                      <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Lab Notes</h2>
                     </div>
                   </div>
-                  <div className="p-6">
+                  <div className="p-5">
                     <textarea
                       value={labNotes}
                       onChange={(e) => setLabNotes(e.target.value)}
-                      className="w-full p-4 border border-gray-300 dark:border-gray-600 rounded-md focus:ring-2 focus:ring-[#0067A1] dark:focus:ring-teal-600 focus:border-transparent transition-all duration-200 h-40 resize-none bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm"
+                      className="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-[5px] focus:outline-none focus:border-[#0067A1] transition-colors h-36 resize-none bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs sm:text-sm"
                       placeholder="Write internal lab notes, observations, or special instructions here..."
                     />
                     <button
                       onClick={updateLabNotes}
                       disabled={saving}
-                      className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 bg-[#0067A1] hover:bg-[#005585] text-white font-semibold text-xs rounded-md shadow-xs transition-all duration-200 disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer"
+                      className="mt-3 w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#0067A1] hover:bg-[#005282] text-white font-semibold text-xs rounded-[5px] transition-colors disabled:opacity-60 cursor-pointer"
                     >
                       {saving ? (
                         <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
                           <span>Saving...</span>
                         </>
                       ) : (
                         <>
-                          <Save className="w-4 h-4" />
+                          <Save className="w-3.5 h-3.5" />
                           <span>Save Notes</span>
                         </>
                       )}
@@ -1173,7 +1178,7 @@ export default function LabOrderDetails() {
               {/* Left Column - Lab Tests */}
               <div className="lg:col-span-2 space-y-6">
                 <div className="bg-white dark:bg-slate-800 rounded-lg shadow-xs border border-slate-200/80 dark:border-slate-700 overflow-hidden">
-                  <div className="bg-gradient-to-r from-sky-50 to-slate-50 dark:from-slate-800 dark:to-slate-800/80 px-6 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                  <div className="bg-slate-50 dark:bg-slate-900/60 px-5 py-3.5 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-3">
                       <div className="p-2 bg-[#0067A1]/10 text-[#0067A1] dark:text-sky-400 rounded-md">
                         <FlaskConical className="w-5 h-5" />
@@ -1386,7 +1391,7 @@ export default function LabOrderDetails() {
                                     className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-[#0067A1] hover:bg-[#005585] text-white rounded-md text-xs font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
                                   >
                                     <Upload size={13} />
-                                    <span>Upload Report for this Test</span>
+                                    <span>Upload Report</span>
                                   </button>
                                 </div>
                               )}
@@ -1491,8 +1496,8 @@ export default function LabOrderDetails() {
               {/* Status and Action Panel */}
               <div className="space-y-6">
                 <div className="bg-white dark:bg-slate-800 rounded-lg shadow-xs border border-slate-200/80 dark:border-slate-700 overflow-hidden">
-                  <div className="bg-gradient-to-r from-orange-50 to-amber-50 dark:from-orange-900/20 dark:to-amber-900/20 px-6 py-4 border-b border-slate-100 dark:border-slate-700">
-                    <h2 className="text-lg font-bold text-slate-900 dark:text-white">Order Status</h2>
+                  <div className="bg-slate-50 dark:bg-slate-900/60 px-5 py-3.5 border-b border-slate-200 dark:border-slate-700">
+                    <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Order Status</h2>
                   </div>
                   <div className="p-6">
                     <div className="space-y-4">
@@ -1526,17 +1531,17 @@ export default function LabOrderDetails() {
                 {/* Phlebotomist/Technician Assignment Card */}
                 {order && (
                   <div className="bg-white dark:bg-slate-800 rounded-lg shadow-xs border border-slate-200/80 dark:border-slate-700 overflow-hidden">
-                    <div className="bg-gradient-to-r from-teal-50 to-emerald-50 dark:from-teal-900/20 dark:to-emerald-900/20 px-6 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <BriefcaseMedical className="w-5 h-5 text-[#0067A1]" />
-                        <h2 className="text-base font-bold text-slate-900 dark:text-white">Sample Collector Alignment</h2>
+                    <div className="bg-slate-50 dark:bg-slate-900/60 px-5 py-3.5 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <BriefcaseMedical className="w-4 h-4 text-[#0067A1] shrink-0" />
+                        <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">Sample Collector</h2>
                       </div>
                       <button
                         type="button"
                         onClick={() => router.push("/lab/collectors")}
-                        className="text-xs font-semibold text-[#0067A1] hover:underline flex items-center gap-1 cursor-pointer"
+                        className="text-xs font-semibold text-[#0067A1] hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                       >
-                        <Plus className="w-3.5 h-3.5" /> Manage Staff
+                        <Plus className="w-3.5 h-3.5" /> Manage
                       </button>
                     </div>
                     <div className="p-5 space-y-4">
@@ -1595,7 +1600,7 @@ export default function LabOrderDetails() {
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0067A1] text-white text-xs font-semibold rounded-md hover:bg-[#004F7C] transition-colors cursor-pointer"
                               >
                                 <Plus className="w-3.5 h-3.5" />
-                                Add Sample Collector
+                                Add Collector
                               </button>
                             </div>
                           ) : (
@@ -1653,9 +1658,9 @@ export default function LabOrderDetails() {
 
                 {/* Reports Progress Summary Card */}
                 <div className="bg-white dark:bg-slate-800 rounded-lg shadow-xs border border-slate-200/80 dark:border-slate-700 overflow-hidden">
-                  <div className="bg-gradient-to-r from-sky-50 to-indigo-50 dark:from-sky-900/20 dark:to-indigo-900/20 px-6 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center gap-2">
-                    <FileText className="w-5 h-5 text-[#0067A1]" />
-                    <h2 className="text-lg font-bold text-slate-900 dark:text-white">Reports Status</h2>
+                  <div className="bg-slate-50 dark:bg-slate-900/60 px-5 py-3.5 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-[#0067A1]" />
+                    <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Reports Status</h2>
                   </div>
                   <div className="p-6 space-y-4">
                     <div className="flex items-center justify-between text-sm">
@@ -1684,7 +1689,7 @@ export default function LabOrderDetails() {
                         className="w-full py-2 bg-[#0067A1] hover:bg-[#005585] text-white font-semibold rounded-md text-xs shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Upload size={14} />
-                        <span>Upload Combined Order Report</span>
+                        <span>Upload Combined</span>
                       </button>
                       <button
                         onClick={() => setActiveTab("reports")}
@@ -1700,9 +1705,9 @@ export default function LabOrderDetails() {
                 {/* Cancel Booking Card */}
                 {order && orderStatus !== 'completed' && orderStatus !== 'cancelled' && (
                   <div className="bg-white dark:bg-slate-800 rounded-lg shadow-xs border border-slate-200/80 dark:border-slate-700 overflow-hidden">
-                    <div className="bg-gradient-to-r from-red-50 to-rose-50 dark:from-red-900/20 dark:to-rose-900/20 px-6 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center gap-2">
-                      <XCircle className="w-5 h-5 text-red-600" />
-                      <h2 className="text-lg font-bold text-slate-900 dark:text-white">Cancel Booking</h2>
+                    <div className="bg-slate-50 dark:bg-slate-900/60 px-5 py-3.5 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2">
+                      <XCircle className="w-4 h-4 text-rose-600" />
+                      <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Cancel Booking</h2>
                     </div>
                     <div className="p-6 space-y-4">
                       <div>
@@ -1973,90 +1978,91 @@ export default function LabOrderDetails() {
 
           {activeTab === "billing" && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Billing Details */}
+              {/* Main Column: Payment Proof Verification + Billing Summary */}
               <div className="lg:col-span-2 space-y-6">
-                <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xs border border-gray-200/80 dark:border-gray-700 overflow-hidden">
-                  <div className="bg-gradient-to-r from-cyan-50 to-blue-50 dark:from-cyan-900/20 dark:to-blue-900/20 px-6 py-4 border-b border-gray-100 dark:border-gray-700">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 bg-cyan-100 dark:bg-cyan-900/40 rounded-md">
-                        <DollarSign className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />
-                      </div>
-                      <h2 className="text-xl font-bold text-gray-800 dark:text-white">Billing Summary</h2>
+                <LabPaymentProofCard
+                  order={order}
+                  canVerify={true}
+                  labId={order?.lab_id}
+                  onVerified={(updated) => setOrder((prev) => ({ ...prev, ...(updated || {}) }))}
+                />
+
+                <div className="bg-white dark:bg-slate-800 rounded-[6px] border border-slate-200 dark:border-slate-700 overflow-hidden">
+                  <div className="bg-slate-50 dark:bg-slate-900/60 px-5 py-3.5 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2.5">
+                    <div className="w-8 h-8 bg-[#0067A1]/10 text-[#0067A1] rounded-[5px] flex items-center justify-center">
+                      <DollarSign className="w-4 h-4" />
                     </div>
+                    <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Billing Summary</h2>
                   </div>
-                  <div className="p-6">
-                    <div className="space-y-4">
-                      {/* Itemized List */}
-                      <div className="space-y-2 mb-4">
-                        <div className="text-sm text-gray-600 dark:text-gray-400 font-medium mb-2">Itemized Charges:</div>
-                        {items.map((item) => (
-                          <div key={item.id} className="flex justify-between items-center py-2 border-b border-gray-100 dark:border-gray-700">
-                            <span className="text-gray-700 dark:text-gray-300 text-sm">{item.test_name}</span>
-                            <span className="font-semibold text-gray-800 dark:text-white">₹{item.price?.toLocaleString()}</span>
-                          </div>
-                        ))}
+                  <div className="p-5 space-y-4">
+                    <div className="space-y-2">
+                      <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Itemized Charges</div>
+                      {items.map((item) => (
+                        <div key={item.id} className="flex justify-between items-center py-2 border-b border-slate-100 dark:border-slate-700 text-xs sm:text-sm">
+                          <span className="text-slate-700 dark:text-slate-300">{item.test_name}</span>
+                          <span className="font-semibold text-slate-900 dark:text-white">₹{item.price?.toLocaleString()}</span>
+                        </div>
+                      ))}
+                      {collectionFee > 0 && (
+                        <div className="flex justify-between items-center py-2 border-b border-slate-100 dark:border-slate-700 text-xs sm:text-sm">
+                          <span className="text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                            <Home className="w-3.5 h-3.5 text-[#0067A1]" />
+                            Home Sample Collection Fee
+                          </span>
+                          <span className="font-semibold text-slate-900 dark:text-white">₹{collectionFee?.toLocaleString()}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex justify-between items-center p-3.5 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-[5px]">
+                      <div>
+                        <span className="text-sm font-bold text-slate-800 dark:text-slate-200 block">Total Amount</span>
                         {collectionFee > 0 && (
-                          <div className="flex justify-between items-center py-2 border-b border-gray-100 dark:border-gray-700">
-                            <span className="text-gray-700 dark:text-gray-300 text-sm flex items-center gap-1.5">
-                              <Home className="w-3.5 h-3.5 text-[#0067A1]" />
-                              Home Sample Collection / Pickup Fee
-                            </span>
-                            <span className="font-semibold text-gray-800 dark:text-white">₹{collectionFee?.toLocaleString()}</span>
-                          </div>
+                          <span className="text-[11px] text-slate-500">Includes ₹{itemsSubtotal} tests + ₹{collectionFee} pickup</span>
                         )}
                       </div>
+                      <span className="text-xl sm:text-2xl font-extrabold text-emerald-700 dark:text-emerald-400">
+                        ₹{totalAmount.toLocaleString()}
+                      </span>
+                    </div>
 
-                      {/* Total */}
-                      <div className="flex justify-between items-center p-4 bg-gradient-to-r from-gray-50 to-blue-gray-50 dark:from-gray-800 dark:to-gray-700 rounded-lg">
-                        <div>
-                          <span className="text-lg font-bold text-gray-700 dark:text-gray-300 block">Total Amount</span>
-                          {collectionFee > 0 && (
-                            <span className="text-xs text-gray-500 dark:text-gray-400">Includes ₹{itemsSubtotal} tests + ₹{collectionFee} pickup</span>
-                          )}
-                        </div>
-                        <span className="text-3xl font-bold text-green-600 dark:text-green-400">
-                          ₹{totalAmount.toLocaleString()}
-                        </span>
-                      </div>
-
-                      <div className="flex flex-wrap gap-3">
-                        <button
-                          onClick={downloadInvoice}
-                          className="flex-1 inline-flex items-center justify-center gap-3 px-6 py-3.5 bg-gradient-to-r from-[#0067A1] to-[#0080C6] hover:from-[#004F7C] hover:to-[#0a5c56] text-white font-bold rounded-md shadow-xs transition-all duration-200 cursor-pointer"
-                        >
-                          <Printer className="w-5 h-5" />
-                          Print Invoice
-                        </button>
-                      </div>
+                    <div className="flex justify-end">
+                      <button
+                        onClick={downloadInvoice}
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#0067A1] hover:bg-[#005282] text-white font-semibold text-xs sm:text-sm rounded-[5px] transition-colors cursor-pointer"
+                      >
+                        <Printer className="w-4 h-4" />
+                        <span>Print Invoice</span>
+                      </button>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Status and Metadata */}
+              {/* Right Sidebar: Status & Order Metadata */}
               <div className="space-y-6">
                 {/* Payment Status Card */}
-                <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xs border border-gray-200/80 dark:border-gray-700 overflow-hidden">
-                  <div className="bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-green-900/20 px-6 py-4 border-b border-gray-100 dark:border-gray-700">
-                    <h2 className="text-xl font-bold text-gray-800 dark:text-white">Payment Status</h2>
+                <div className="bg-white dark:bg-slate-800 rounded-[6px] border border-slate-200 dark:border-slate-700 overflow-hidden">
+                  <div className="bg-slate-50 dark:bg-slate-900/60 px-5 py-3.5 border-b border-slate-200 dark:border-slate-700">
+                    <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Payment Status</h2>
                   </div>
-                  <div className="p-6 space-y-4">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-gray-600 dark:text-gray-400 font-medium">Payment Status:</span>
-                      <div className={`px-3 py-1.5 rounded-md border ${paymentStatusColors[(order.payment_status || "pending").toLowerCase()] || "bg-gray-100 text-gray-800 border-gray-200"} font-bold text-xs`}>
+                  <div className="p-5 space-y-3.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-600 dark:text-slate-400 font-medium text-xs">Current Status</span>
+                      <div className={`px-2.5 py-1 rounded-[5px] border ${paymentStatusColors[(order.payment_status || "pending").toLowerCase()] || "bg-slate-100 text-slate-800 border-slate-200"} font-bold text-[11px]`}>
                         {(order.payment_status || "PENDING").toUpperCase()}
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                         Update Payment Status
                       </label>
                       <select
                         value={order.payment_status || "pending"}
                         onChange={(e) => updatePaymentStatus(e.target.value)}
                         disabled={updatingPayment}
-                        className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-md focus:ring-2 focus:ring-[#0067A1] dark:focus:ring-teal-600 focus:border-transparent transition-all duration-200 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 disabled:opacity-50 text-sm"
+                        className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-[5px] focus:outline-none focus:border-[#0067A1] bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 disabled:opacity-50 text-xs sm:text-sm"
                       >
                         <option value="pending">PENDING</option>
                         <option value="paid">PAID</option>
@@ -2067,9 +2073,9 @@ export default function LabOrderDetails() {
                 </div>
 
                 {/* Order Metadata Card */}
-                <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xs border border-gray-200/80 dark:border-gray-700 overflow-hidden">
-                  <div className="bg-gradient-to-r from-gray-50 to-slate-50 dark:from-gray-900/20 dark:to-gray-800/20 px-6 py-4 border-b border-gray-100 dark:border-gray-700">
-                    <h2 className="text-xl font-bold text-gray-800 dark:text-white">Order Information</h2>
+                <div className="bg-white dark:bg-slate-800 rounded-[6px] border border-slate-200 dark:border-slate-700 overflow-hidden">
+                  <div className="bg-slate-50 dark:bg-slate-900/60 px-5 py-3.5 border-b border-slate-200 dark:border-slate-700">
+                    <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Order Information</h2>
                   </div>
                   <div className="p-6">
                     <div className="space-y-3">
@@ -2770,30 +2776,28 @@ export default function LabOrderDetails() {
   );
 }
 
-function DetailCard({ icon, label, value, color = "blue", small = false }) {
-  const colorClasses = {
-    blue: "text-[#0067A1] dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30",
-    green: "text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/30",
-    red: "text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/30",
-    purple: "text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-900/30",
-    indigo: "text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30",
-    orange: "text-orange-600 dark:text-orange-400 bg-orange-50 dark:bg-orange-900/30",
-    rose: "text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/30",
-    yellow: "text-yellow-600 dark:text-yellow-400 bg-yellow-50 dark:bg-yellow-900/30",
-    pink: "text-pink-600 dark:text-pink-400 bg-pink-50 dark:bg-pink-900/30",
-    amber: "text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/30",
-    gray: "text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-800",
-  };
-
+function DetailCard({ icon, label, value, small = false }) {
   return (
-    <div className={`flex items-start gap-3 p-${small ? '2' : '3'} rounded-lg border border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600 transition-all duration-200 bg-white dark:bg-gray-800/50`}>
-      <div className={`p-${small ? '1.5' : '2'} rounded-md ${colorClasses[color]} flex-shrink-0`}>
+    <div
+      className={`flex items-start gap-2.5 ${
+        small ? "py-2" : "py-2.5"
+      } border-b border-slate-100 dark:border-slate-700/70 last:border-b-0`}
+    >
+      <div className="w-7 h-7 rounded-[5px] bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-[#0067A1] dark:text-sky-400 flex items-center justify-center shrink-0">
         {icon}
       </div>
       <div className="flex-1 min-w-0">
-        <p className={`${small ? 'text-xs' : 'text-sm'} font-medium text-gray-500 dark:text-gray-400 mb-1`}>{label}</p>
-        <p className={`${small ? 'text-sm' : 'font-bold'} text-gray-800 dark:text-gray-200 break-words`}>
-          {value || <span className="text-gray-400 dark:text-gray-500 italic">Not specified</span>}
+        <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+          {label}
+        </p>
+        <p
+          className={`${small ? "text-xs" : "text-sm"} mt-0.5 break-words ${
+            value
+              ? "font-semibold text-slate-900 dark:text-slate-100"
+              : "font-normal text-slate-400 dark:text-slate-500"
+          }`}
+        >
+          {value || "Not provided"}
         </p>
       </div>
     </div>

@@ -19,14 +19,13 @@ import {
 import toast from 'react-hot-toast';
 import api from '@/utils/websiteApi';
 import EditProfileModal from "@/components/public-site/profile/EditProfileModal";
-import AbhaConnectModal from "@/components/public-site/abha/AbhaConnectModal";
+import AbhaStatusCard from "@/components/public-site/abha/AbhaStatusCard";
 import { LoadingScreen } from "@/components/public-site/ui/LoadingStates";
 import { logoutUser } from "@/lib/authHelpers";
 
 export default function ProfilePage() {
   // Modal state
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [isAbhaModalOpen, setIsAbhaModalOpen] = useState(false);
 
   // State for user data
   const [userData, setUserData] = useState(null);
@@ -340,24 +339,17 @@ export default function ProfilePage() {
         onSave={handleSaveProfile}
       />
 
-      <AbhaConnectModal
-        isOpen={isAbhaModalOpen}
-        onClose={() => setIsAbhaModalOpen(false)}
-        userId={userData.user.id}
-        onSuccess={handleAbhaSuccess}
-      />
-
       {/* Main Profile Grid Wrapper */}
-      <div className="max-w-full mx-auto ">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+      <div className="max-w-full mx-auto pb-24 lg:pb-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6 items-start">
 
           {/* Left Column: Profile Card & Account Status */}
-          <div className="space-y-6 lg:col-span-1">
+          <div className="space-y-5 sm:space-y-6 lg:col-span-1 min-w-0">
 
             {/* Main Profile Card */}
             <div className="bg-white rounded-[5px] shadow-xs border border-slate-200 overflow-hidden relative">
-              {/* Cover Banner Area */}
-              <div className="h-24 bg-gradient-to-r from-[#0067A1] via-[#0080C6] to-[#053733] relative">
+              {/* Cover Banner Area - Solid MediConnect Blue */}
+              <div className="h-24 bg-[#0067A1] relative">
                 <div className="absolute inset-0 opacity-10 bg-[url('https://www.transparenttextures.com/patterns/medical-icons.png')]"></div>
               </div>
 
@@ -432,49 +424,26 @@ export default function ProfilePage() {
           </div>
 
           {/* Right Column: ABHA Stripe, Personal Info, DPDP */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="lg:col-span-2 space-y-5 sm:space-y-6 min-w-0">
 
-            {/* ABHA Integration Stripe */}
-            <div className="bg-gradient-to-r from-[#FFF8E1] to-[#FFECB3] rounded-[5px] p-4 sm:p-5 shadow-xs border border-orange-100 relative overflow-hidden">
-              <div className="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-orange-200 rounded-full opacity-50 blur-2xl group-hover:scale-150 transition-transform duration-700"></div>
-
-              <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex items-start gap-4">
-                  <div className="w-12 h-12 bg-white rounded-[5px] flex items-center justify-center shadow-xs p-2 shrink-0">
-                    <img src="https://abdm.gov.in/static/media/Ayushman-logo.d6e0ea533c09466a0598ccb56c7ef652.svg" alt="ABHA" className="w-full h-full" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-base sm:text-lg font-bold text-gray-900">ABHA Integration</h3>
-                      <span className="px-2 py-0.5 bg-orange-100 text-orange-700 text-[10px] font-bold uppercase tracking-wider rounded-[5px] shrink-0">
-                        Official
-                      </span>
-                    </div>
-                    <p className="text-xs sm:text-sm text-gray-700 mt-1 leading-relaxed">
-                      Link your Ayushman Bharat Health Account to securely access and share your digital health records.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  disabled
-                  className="w-full md:w-auto px-5 py-2 bg-orange-100 text-orange-600 font-bold rounded-[5px] transition-all shrink-0 text-xs sm:text-sm flex items-center justify-center cursor-not-allowed"
-                >
-                  Coming Soon
-                </button>
-              </div>
-            </div>
+            {/* ABHA Health Account & Synced History */}
+            <AbhaStatusCard
+              userId={userData.user.id}
+              userName={userData.user.details.full_name}
+              userPhone={userData.user.phone_number}
+            />
 
             {/* Personal Information Card */}
             <div className="bg-white rounded-[5px] shadow-xs border border-slate-200 overflow-hidden">
-              <div className="px-5 py-4 border-b border-gray-150/40 flex items-center justify-between">
-                <h3 className="text-base sm:text-lg font-bold text-[#003358] flex items-center gap-2">
-                  <span className="w-1 h-5 bg-[#0067A1] rounded-full"></span>
-                  Personal Information
+              <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 className="text-base sm:text-lg font-bold text-[#003358] flex items-center gap-2 min-w-0">
+                  <span className="w-1 h-5 bg-[#0067A1] rounded-full shrink-0"></span>
+                  <span className="truncate">Personal Information</span>
                 </h3>
               </div>
 
-              <div className="p-5 sm:p-6">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-y-6">
+              <div className="p-4 sm:p-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 sm:gap-y-6">
                   <InfoItem
                     icon={FaUser}
                     label="Full Name"
@@ -484,6 +453,7 @@ export default function ProfilePage() {
                     icon={FaEnvelope}
                     label="Email Address"
                     value={userData.user.details.email || "—"}
+                    breakAll
                   />
                   <InfoItem
                     icon={FaPhone}
@@ -516,7 +486,7 @@ export default function ProfilePage() {
                       value={userData.user.details.blood_group}
                     />
                   )}
-                  <div className="sm:col-span-2">
+                  <div className="sm:col-span-2 min-w-0">
                     <InfoItem
                       icon={FaMapMarkerAlt}
                       label="Address"
@@ -601,14 +571,20 @@ export default function ProfilePage() {
 }
 
 // Helper Components
-const InfoItem = ({ icon: Icon, label, value }) => (
-  <div className="flex items-start gap-4">
-    <div className="flex-shrink-0 w-9 h-9 rounded-[5px] bg-sky-50 flex items-center justify-center text-[#0067A1]">
-      <Icon className="h-5 w-5" />
+const InfoItem = ({ icon: Icon, label, value, breakAll = false }) => (
+  <div className="flex items-start gap-3 min-w-0 p-3 rounded-[5px] bg-slate-50/70 border border-slate-100">
+    <div className="flex-shrink-0 w-9 h-9 rounded-[5px] bg-sky-50 border border-sky-100 flex items-center justify-center text-[#0067A1]">
+      <Icon className="h-4 w-4" />
     </div>
-    <div>
-      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide">{label}</p>
-      <p className="text-base font-medium text-gray-900 mt-0.5">{value}</p>
+    <div className="min-w-0 flex-1">
+      <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">{label}</p>
+      <p
+        className={`text-sm font-semibold text-slate-900 mt-0.5 leading-snug ${
+          breakAll ? "break-all" : "break-words"
+        }`}
+      >
+        {value}
+      </p>
     </div>
   </div>
 );

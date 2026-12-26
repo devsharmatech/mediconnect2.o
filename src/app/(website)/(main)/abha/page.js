@@ -1,207 +1,145 @@
 "use client";
 
-import { useState } from "react";
-import Image from "next/image";
-import { FaIdCard, FaShieldAlt, FaUserShield, FaCheckCircle, FaArrowRight } from "react-icons/fa";
-import { motion } from "framer-motion";
+import { useState, useEffect } from "react";
+import Link from "next/link";
+import { ShieldCheck, IdCard, CheckCircle2, FileText } from "lucide-react";
+import AbhaStatusCard from "@/components/public-site/abha/AbhaStatusCard";
+import AbhaConnectModal from "@/components/public-site/abha/AbhaConnectModal";
 
-export default function AbhaCreationPage() {
-    const [step, setStep] = useState(1);
-    const [creationType, setCreationType] = useState("aadhaar"); // aadhaar, mobile, dl
-    const [inputValue, setInputValue] = useState("");
-    const [otp, setOtp] = useState("");
+export default function AbhaPage() {
+  const [userId, setUserId] = useState("");
+  const [userName, setUserName] = useState("Patient");
+  const [userPhone, setUserPhone] = useState("");
+  const [guestModalOpen, setGuestModalOpen] = useState(false);
+  const [guestModalTab, setGuestModalTab] = useState("create");
 
-    const handleCreateAbha = (e) => {
-        e.preventDefault();
-        // Placeholder for actual ABHA creation logic
-        alert(`Creating ABHA using ${creationType} with value: ${inputValue}`);
-    };
+  useEffect(() => {
+    try {
+      const uid = localStorage.getItem("userId") || "";
+      const raw = JSON.parse(localStorage.getItem("userData") || "{}");
+      setUserId(uid);
+      setUserName(raw?.details?.full_name || raw?.full_name || "Patient");
+      setUserPhone(raw?.phone_number || "");
+    } catch {}
+  }, []);
 
-    return (
-        <div className="min-h-screen bg-gray-50 flex flex-col">
-            {/* Hero Section */}
-            <section className="bg-[#0067A1] text-white py-16 lg:py-24 relative overflow-hidden">
-                <div className="absolute top-0 right-0 opacity-10 pointer-events-none">
-                    <svg width="400" height="400" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
-                        <path fill="#FFFFFF" d="M44.7,-76.4C58.9,-69.2,71.8,-59.1,81.6,-46.6C91.4,-34.1,98.1,-19.2,95.8,-5.1C93.5,9,82.2,22.4,70.9,33.2C59.6,44,48.3,52.3,36.4,59.3C24.5,66.3,12,72.1,-1.1,74C-14.2,75.9,-29.4,73.9,-42.5,66.6C-55.6,59.3,-66.6,46.7,-74.6,32.3C-82.6,17.9,-87.6,1.7,-84.8,-12.9C-82,-27.5,-71.4,-40.5,-59.3,-49.4C-47.2,-58.3,-33.6,-63.1,-20.3,-66.7C-7,-70.3,6,-72.7,19.3,-75.1Z" transform="translate(100 100)" />
-                    </svg>
-                </div>
-                <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-                    <div className="max-w-3xl">
-                        <div className="inline-flex items-center gap-2 bg-amber-400 text-slate-900 rounded-full px-4 py-1.5 mb-4 font-bold text-xs uppercase tracking-wider">
-                            <span>Coming Soon</span>
-                            <span>•</span>
-                            <span className="font-medium normal-case">ABDM Integration in Progress</span>
-                        </div>
-                        <div className="inline-flex items-center gap-2 bg-white/10 rounded-full px-4 py-1.5 mb-6 ml-3 backdrop-blur-sm">
-                            <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse"></span>
-                            <span className="text-sm font-medium tracking-wide">National Health Authority Sandbox</span>
-                        </div>
-                        <h1 className="text-4xl lg:text-5xl font-bold mb-6 leading-tight">
-                            Create Your <span className="text-[#3edcb4]">ABHA Number</span>
-                        </h1>
-                        <p className="text-lg text-gray-100 max-w-2xl mb-8 leading-relaxed">
-                            Unlock India's digital health ecosystem. Securely store and share your health records, skip long queues at hospitals, and get seamless access to healthcare services.
-                        </p>
-                        <div className="flex flex-wrap gap-4">
-                            <div className="flex items-center gap-2 bg-white/10 px-4 py-2 rounded-lg">
-                                <FaShieldAlt className="text-[#3edcb4]" />
-                                <span className="text-sm font-medium">Secure & Private</span>
-                            </div>
-                            <div className="flex items-center gap-2 bg-white/10 px-4 py-2 rounded-lg">
-                                <FaCheckCircle className="text-[#3edcb4]" />
-                                <span className="text-sm font-medium">Government Verified</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            {/* Main Content */}
-            <main className="flex-grow container mx-auto px-4 sm:px-6 lg:px-8 py-12 -mt-10 relative z-20">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
-
-                    {/* Left Column: Form Card */}
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.5 }}
-                        className="bg-white rounded-2xl shadow-xl overflow-hidden border border-gray-100"
-                    >
-                        <div className="bg-gray-50 px-8 py-6 border-b border-gray-100 flex items-center justify-between">
-                            <div>
-                                <h2 className="text-xl font-bold text-gray-900">Get Started</h2>
-                                <p className="text-sm text-gray-500">Create your ABHA in 3 easy steps</p>
-                            </div>
-                            <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center shadow-sm">
-                                <FaIdCard className="text-[#0067A1] w-6 h-6" />
-                            </div>
-                        </div>
-
-                        <div className="p-8">
-                            {/* Tabs */}
-                            {step === 1 && (
-                                <div className="flex space-x-4 border-b border-gray-200 mb-6">
-                                    {["aadhaar", "dl", "mobile"].map((type) => (
-                                        <button
-                                            key={type}
-                                            onClick={() => {
-                                                setCreationType(type);
-                                                setInputValue("");
-                                            }}
-                                            className={`pb-2 text-sm font-medium capitalize transition-colors border-b-2 ${creationType === type
-                                                    ? "border-[#0067A1] text-[#0067A1]"
-                                                    : "border-transparent text-gray-500 hover:text-gray-700"
-                                                }`}
-                                        >
-                                            {type === "dl" ? "Driving License" : type}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-
-                            <form onSubmit={handleCreateAbha} className="space-y-6">
-                                {step === 1 && (
-                                    <div className="space-y-4">
-                                        <div>
-                                            <label className="block text-sm font-medium text-gray-700 mb-1 capitalize">
-                                                Enter {creationType === "dl" ? "Driving License" : creationType} Number
-                                            </label>
-                                            <input
-                                                type="text"
-                                                value={inputValue}
-                                                onChange={(e) => setInputValue(e.target.value)}
-                                                placeholder={`Enter your ${creationType === "dl" ? "Driving License" : creationType} number`}
-                                                className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-[#0067A1] focus:border-transparent outline-none transition-all"
-                                            />
-                                        </div>
-                                        <p className="text-xs text-gray-500">
-                                            By continuing, you agree to share your details for ABHA creation as per NHA guidelines.
-                                        </p>
-                                        <button
-                                            type="button"
-                                            onClick={() => setStep(2)}
-                                            disabled={!inputValue}
-                                            className="w-full bg-[#0067A1] text-white py-3.5 rounded-xl font-semibold hover:bg-[#004F7C] transition-all flex items-center justify-center gap-2 shadow-lg shadow-[#0067A1]/20 disabled:opacity-50 disabled:cursor-not-allowed"
-                                        >
-                                            Send OTP <FaArrowRight className="text-sm" />
-                                        </button>
-                                    </div>
-                                )}
-
-                                {step === 2 && (
-                                    <div className="space-y-4">
-                                        <div>
-                                            <label className="block text-sm font-medium text-gray-700 mb-1">Enter OTP</label>
-                                            <input
-                                                type="text"
-                                                value={otp}
-                                                onChange={(e) => setOtp(e.target.value)}
-                                                placeholder="Enter 6-digit OTP sent to mobile"
-                                                className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-[#0067A1] focus:border-transparent outline-none transition-all"
-                                            />
-                                        </div>
-                                        <button
-                                            type="button"
-                                            onClick={() => setStep(3)}
-                                            className="w-full bg-[#0067A1] text-white py-3.5 rounded-xl font-semibold hover:bg-[#004F7C] transition-all flex items-center justify-center gap-2 shadow-lg shadow-[#0067A1]/20"
-                                        >
-                                            Verify & Create <FaCheckCircle className="text-sm" />
-                                        </button>
-                                    </div>
-                                )}
-                            </form>
-                        </div>
-
-                        <div className="bg-gray-50 px-8 py-4 border-t border-gray-100">
-                            <div className="flex items-center gap-3">
-                                <span className="text-xs text-gray-500 font-medium">Powered by</span>
-                                <img src="https://abdm.gov.in/static/media/Ayushman-logo.d6e0ea533c09466a0598ccb56c7ef652.svg" alt="ABDM" className="h-6" />
-                            </div>
-                        </div>
-                    </motion.div>
-
-                    {/* Right Column: Benefits */}
-                    <div className="space-y-8 lg:pt-8">
-                        <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 flex gap-4 items-start">
-                            <div className="w-12 h-12 rounded-xl bg-blue-50 flex items-center justify-center shrink-0">
-                                <FaUserShield className="w-6 h-6 text-[#0067A1]" />
-                            </div>
-                            <div>
-                                <h3 className="text-lg font-bold text-gray-900 mb-1">Unified Health Identity</h3>
-                                <p className="text-gray-600 text-sm leading-relaxed">
-                                    One identity for all your healthcare needs. No more carrying excessive physical files or reports.
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 flex gap-4 items-start">
-                            <div className="w-12 h-12 rounded-xl bg-purple-50 flex items-center justify-center shrink-0">
-                                <FaShieldAlt className="w-6 h-6 text-purple-600" />
-                            </div>
-                            <div>
-                                <h3 className="text-lg font-bold text-gray-900 mb-1">Consent-Based Sharing</h3>
-                                <p className="text-gray-600 text-sm leading-relaxed">
-                                    You have full control. Share your health records with doctors only when you choose to, with granular consent.
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 flex gap-4 items-start">
-                            <div className="w-12 h-12 rounded-xl bg-green-50 flex items-center justify-center shrink-0">
-                                <FaCheckCircle className="w-6 h-6 text-green-600" />
-                            </div>
-                            <div>
-                                <h3 className="text-lg font-bold text-gray-900 mb-1">Easy Registration</h3>
-                                <p className="text-gray-600 text-sm leading-relaxed">
-                                    Skip the queues at hospital registration counters. Use your ABHA to scan and share details instantly.
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                </div>
-            </main>
+  return (
+    <div className="min-h-screen bg-slate-50 pb-16">
+      {/* Solid #0067A1 Hero (No Gradients) */}
+      <section className="bg-[#0067A1] text-white py-10 sm:py-14 border-b border-[#005282]">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-5xl">
+          <div className="inline-flex items-center gap-2 bg-white/15 border border-white/25 rounded-[5px] px-3 py-1 mb-4 text-xs font-semibold">
+            <span className="w-2 h-2 rounded-full bg-emerald-400" />
+            <span>ABDM Sandbox Connected</span>
+          </div>
+          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight mb-3">
+            Ayushman Bharat Health Account (ABHA)
+          </h1>
+          <p className="text-sm sm:text-base text-sky-100 max-w-2xl leading-relaxed mb-6">
+            Create or link your 14-digit ABHA number and ABHA address to keep your MediConnect visits, prescriptions, lab reports, and digital locker history organized and tagged to your health identity.
+          </p>
+          {!userId && (
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setGuestModalTab("create");
+                  setGuestModalOpen(true);
+                }}
+                className="px-5 py-2.5 rounded-[5px] bg-[#059669] hover:bg-[#047857] text-white text-sm font-semibold cursor-pointer"
+              >
+                Create ABHA
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setGuestModalTab("link");
+                  setGuestModalOpen(true);
+                }}
+                className="px-5 py-2.5 rounded-[5px] bg-white text-[#0067A1] hover:bg-sky-50 text-sm font-semibold cursor-pointer"
+              >
+                Link ABHA
+              </button>
+              <Link
+                href="/profile"
+                className="px-5 py-2.5 rounded-[5px] border border-white/30 text-white hover:bg-white/10 text-sm font-semibold"
+              >
+                Patient Profile
+              </Link>
+            </div>
+          )}
         </div>
-    );
+      </section>
+
+      <main className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-5xl py-8 space-y-6">
+        {userId ? (
+          <AbhaStatusCard userId={userId} userName={userName} userPhone={userPhone} />
+        ) : (
+          <div className="bg-white border border-slate-200 rounded-[5px] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Sign in to sync your patient history</h2>
+              <p className="text-xs sm:text-sm text-slate-600 mt-1">
+                Log in to MediConnect so your verified ABHA ID is uniquely linked to your appointments, prescriptions, lab reports, and digital locker.
+              </p>
+            </div>
+            <Link
+              href="/profile"
+              className="px-4 py-2 rounded-[5px] bg-[#0067A1] hover:bg-[#004F7C] text-white text-xs sm:text-sm font-semibold shrink-0 text-center"
+            >
+              Sign In
+            </Link>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {[
+            {
+              icon: IdCard,
+              title: "One Unique Health ID",
+              desc: "One ABHA number maps strictly to one MediConnect patient account to prevent duplicate records.",
+            },
+            {
+              icon: ShieldCheck,
+              title: "Consent & Audit Logged",
+              desc: "NHA v1.4 enrolment consent, verifications, syncs, and unlinks are permanently audited in AWS RDS.",
+            },
+            {
+              icon: FileText,
+              title: "Unified Record Timeline",
+              desc: "View linked visit, prescription, lab order, report, and locker counts synced in one place.",
+            },
+          ].map((b) => {
+            const Icon = b.icon;
+            return (
+              <div key={b.title} className="bg-white border border-slate-200 rounded-[5px] p-5 space-y-2">
+                <div className="w-9 h-9 rounded-[5px] bg-sky-50 text-[#0067A1] flex items-center justify-center">
+                  <Icon className="w-4 h-4" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-900">{b.title}</h3>
+                <p className="text-xs text-slate-600 leading-relaxed">{b.desc}</p>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-[5px] p-4 text-xs text-slate-600 flex items-start gap-2.5">
+          <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0 mt-0.5" />
+          <span>
+            Supports ABDM M1 Aadhaar OTP Creation, ABHA Number Login (Aadhaar/Mobile OTP), ABHA Address Login (dynamic auth methods), Mobile Search, Official ABHA Card & QR download, and AWS RDS Patient History Sync.
+          </span>
+        </div>
+      </main>
+
+      {!userId && (
+        <AbhaConnectModal
+          isOpen={guestModalOpen}
+          onClose={() => setGuestModalOpen(false)}
+          userId=""
+          patientName={userName}
+          patientPhone={userPhone}
+          initialTab={guestModalTab}
+        />
+      )}
+    </div>
+  );
 }

@@ -118,7 +118,13 @@ export default function LabLayout({ children }) {
   }
 
   return (
-    <div className="flex min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-900 dark:text-slate-100 cursor-default relative">
+    <div className="lab-panel-root flex min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-900 dark:text-slate-100 cursor-default relative">
+      <style jsx global>{`
+        .lab-panel-root button,
+        .lab-panel-root a[role="button"] {
+          border-radius: 5px !important;
+        }
+      `}</style>
       {isLoggedIn && userId && (
         <DpdpConsentModal role="lab" userId={userId} />
       )}

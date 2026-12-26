@@ -215,6 +215,31 @@ export default function Sidebar({ open, mobileOpen, onToggle, onCloseMobile }) {
       ],
     },
     {
+      title: "Lab Billing & Plans",
+      items: [
+        {
+          name: "Lab Plans",
+          icon: <Wallet className="w-4 h-4" />,
+          path: `/admin/finance/lab-plans`,
+        },
+        {
+          name: "Lab Assignments",
+          icon: <Users className="w-4 h-4" />,
+          path: `/admin/finance/lab-assignments`,
+        },
+        {
+          name: "Lab Invoices",
+          icon: <FileCheck className="w-4 h-4" />,
+          path: `/admin/finance/lab-billing`,
+        },
+        {
+          name: "Lab Operations",
+          icon: <Microscope className="w-4 h-4" />,
+          path: `/admin/labs/operations`,
+        },
+      ],
+    },
+    {
       title: "Governance & Quality",
       items: [
         {

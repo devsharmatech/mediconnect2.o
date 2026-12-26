@@ -56,9 +56,9 @@ export async function POST(req) {
 
         // Clean any stale unverified rows
         try {
-          await sql`DELETE FROM consent_logs WHERE patient_id IN (SELECT id FROM users WHERE phone_number LIKE ${'%' + cleanPhone + '%'} AND is_verified = false)`.catch(() => {});
-          await sql`DELETE FROM patient_details WHERE id IN (SELECT id FROM users WHERE phone_number LIKE ${'%' + cleanPhone + '%'} AND is_verified = false)`.catch(() => {});
-          await sql`DELETE FROM users WHERE phone_number LIKE ${'%' + cleanPhone + '%'} AND is_verified = false`.catch(() => {});
+          await sql`DELETE FROM consent_logs WHERE patient_id IN (SELECT id FROM users WHERE phone_number LIKE ${'%' + cleanPhone + '%'} AND is_verified = false)`.catch(() => { });
+          await sql`DELETE FROM patient_details WHERE id IN (SELECT id FROM users WHERE phone_number LIKE ${'%' + cleanPhone + '%'} AND is_verified = false)`.catch(() => { });
+          await sql`DELETE FROM users WHERE phone_number LIKE ${'%' + cleanPhone + '%'} AND is_verified = false`.catch(() => { });
         } catch (cleanupErr) {
           console.warn("Cleanup prior unverified note:", cleanupErr?.message);
         }
@@ -166,9 +166,9 @@ export async function POST(req) {
     if (!user) return failure("User not found.", null, 404, { headers: corsHeaders });
 
     if (
-      user.status === 0 || 
-      user.status === "0" || 
-      user.status === "deleted" || 
+      user.status === 0 ||
+      user.status === "0" ||
+      user.status === "deleted" ||
       String(user.phone_number || "").startsWith("ANONYMIZED_")
     ) {
       return failure("This account has been deleted.", null, 403, { headers: corsHeaders });

@@ -583,6 +583,14 @@ export default function PatientSidebar({
               <span>Chemist Portal</span>
             </Link>
           )}
+          {userRole === "admin" && (
+            <Link
+              href="/admin/dashboard"
+              className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-[5px] bg-[#0067A1] text-white text-xs font-semibold hover:bg-[#005282] transition-colors w-full mb-3"
+            >
+              <span>Admin Portal</span>
+            </Link>
+          )}
           {userRole === "lab" && (
             <Link
               href="/lab/dashboard"
@@ -612,7 +620,7 @@ export default function PatientSidebar({
               </p>
               <p className="text-xs text-emerald-400 font-medium flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                {userRole === "doctor" ? "Doctor (Patient View)" : userRole === "chemist" ? "Chemist (Patient View)" : userRole === "lab" ? "Lab (Patient View)" : "Patient"}
+                {userRole === "admin" ? "Admin (Patient View)" : userRole === "doctor" ? "Doctor (Patient View)" : userRole === "chemist" ? "Chemist (Patient View)" : userRole === "lab" ? "Lab (Patient View)" : "Patient"}
               </p>
             </div>
           </div>

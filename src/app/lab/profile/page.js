@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { getLoggedInUser } from "@/lib/authHelpers";
+import LabDirectUpiSettings from "@/components/lab/LabDirectUpiSettings";
 
 export default function LabProfilePage() {
   const [labId, setLabId] = useState(null);
@@ -604,6 +605,14 @@ export default function LabProfilePage() {
           </div>
         </div>
       </div>
+
+      {/* Direct UPI / QR Payment Settings (All Labs) */}
+      {labId && (
+        <LabDirectUpiSettings
+          labId={labId}
+          defaultPayeeName={profile.lab_name || ""}
+        />
+      )}
 
       {/* Verification Status Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

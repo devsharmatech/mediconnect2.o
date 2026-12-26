@@ -1,8 +1,11 @@
 import sql from "@/lib/db";
 import { success, failure } from "@/lib/response";
 import { corsHeaders } from "@/lib/cors";
-import Razorpay from "razorpay";
+// [LEGACY RAZORPAY - KEPT FOR REFERENCE / MOBILE COMPATIBILITY]
+// import Razorpay from "razorpay";
 import { calculateLabTestPricing } from "@/lib/labPricing";
+import { ensureLabPlatformSchema, getLabPlatformConfig } from "@/lib/lab/schema";
+import { DEFAULT_LAB_CANCELLATION_POLICY, LAB_PRE_PAYMENT_DISCLOSURE } from "@/lib/lab/constants";
 
 export async function OPTIONS() {
     return new Response("OK", { headers: corsHeaders });
@@ -149,35 +152,82 @@ export async function POST(req) {
             }
         }
 
-        // ── 7. Handle Payment / Razorpay ──────────────────────────
+        // ── 7. Handle Payment (Direct Lab UPI — Razorpay commented out, NOT deleted) ──
+        await ensureLabPlatformSchema();
+        const labConfig = await getLabPlatformConfig();
         const isCod = payment_method === "cod" || payment_method === "pay_on_collection";
+        const isDirectUpi = !isCod; // All online lab bookings now route directly to the Lab's UPI ID
+
+        const [labPayRow] = await sql`
+            SELECT verified_payee_name, verified_upi_id, verified_qr_url, payment_details_version, cancellation_refund_policy
+            FROM lab_details
+            WHERE id = ${lab_id}
+            LIMIT 1
+        `;
+
+        const hasLabUpi = Boolean(labPayRow?.verified_upi_id && labPayRow.verified_upi_id.trim());
+        const useFallbackUpi = !hasLabUpi && Boolean(labConfig.allow_default_upi_fallback && labConfig.default_upi_id);
+
+        if (isDirectUpi && !hasLabUpi && !useFallbackUpi) {
+            return failure(
+                "This laboratory has not added its Direct UPI ID yet. Please choose another lab or contact support.",
+                { code: "LAB_UPI_NOT_CONFIGURED" },
+                400
+            );
+        }
+
+        const directPaymentSnapshot = isDirectUpi
+            ? {
+                  payee_name: hasLabUpi
+                      ? labPayRow.verified_payee_name || labData.lab_name
+                      : labConfig.default_payee_name || "MediConnect Labs",
+                  upi_id: hasLabUpi ? labPayRow.verified_upi_id : labConfig.default_upi_id,
+                  qr_url: hasLabUpi ? labPayRow.verified_qr_url || null : labConfig.default_qr_url || null,
+                  payment_details_version: Number(labPayRow?.payment_details_version || 1),
+                  using_fallback_upi: useFallbackUpi,
+                  fee: totalAmount,
+                  voluntary_utr: body.voluntary_utr || body.utr || null,
+                  payment_proof_url: body.payment_proof_url || null,
+                  proof_submitted_at: body.voluntary_utr || body.utr ? new Date().toISOString() : null,
+                  disclosure_text: labConfig.pre_payment_disclosure || LAB_PRE_PAYMENT_DISCLOSURE,
+                  snapshot_at: new Date().toISOString(),
+              }
+            : null;
+
+        const cancellationPolicySnapshot =
+            labPayRow?.cancellation_refund_policy || DEFAULT_LAB_CANCELLATION_POLICY;
+
         let razorpayOrder = null;
         const razorpayKeyId = process.env.RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
-        const razorpaySecret = process.env.RAZORPAY_KEY_SECRET;
 
-        if (!isCod) {
-            try {
-                const razorpay = new Razorpay({
-                    key_id: razorpayKeyId,
-                    key_secret: razorpaySecret,
-                });
-
-                razorpayOrder = await razorpay.orders.create({
-                    amount: Math.round(totalAmount * 100), // Convert to paise
-                    currency: "INR",
-                    receipt: `lab_ord_${Date.now()}`,
-                    notes: {
-                        patient_id,
-                        lab_id,
-                        lab_name: labData.lab_name,
-                        tests_count: verifiedItems.length.toString(),
-                    },
-                });
-            } catch (rzError) {
-                console.error("Razorpay order creation failed:", rzError);
-                return failure("Payment gateway error. Please try again.", rzError.message, 502);
-            }
-        }
+        /* ─────────────────────────────────────────────────────────────────
+         * [LEGACY RAZORPAY CODE — COMMENTED OUT, DO NOT DELETE]
+         * Preserved safely in case any rollback or legacy mobile flow needs it.
+         *
+         * const razorpaySecret = process.env.RAZORPAY_KEY_SECRET;
+         * if (!isCod) {
+         *     try {
+         *         const razorpay = new Razorpay({
+         *             key_id: razorpayKeyId,
+         *             key_secret: razorpaySecret,
+         *         });
+         *         razorpayOrder = await razorpay.orders.create({
+         *             amount: Math.round(totalAmount * 100),
+         *             currency: "INR",
+         *             receipt: `lab_ord_${Date.now()}`,
+         *             notes: {
+         *                 patient_id,
+         *                 lab_id,
+         *                 lab_name: labData.lab_name,
+         *                 tests_count: verifiedItems.length.toString(),
+         *             },
+         *         });
+         *     } catch (rzError) {
+         *         console.error("Razorpay order creation failed:", rzError);
+         *         return failure("Payment gateway error. Please try again.", rzError.message, 502);
+         *     }
+         * }
+         * ───────────────────────────────────────────────────────────────── */
 
         // ── 7.5. Clean up any abandoned uncompleted checkout drafts for this patient & lab ──
         try {
@@ -202,7 +252,10 @@ export async function POST(req) {
 
         // ── 8. Create DB order in AWS RDS ─────────────────────────
         const initialStatus = isCod ? 'sent_to_lab' : 'pending';
-        const initialPaymentStatus = isCod ? 'pending' : 'pending';
+        const initialPaymentStatus = 'pending';
+        const initialVerification = isDirectUpi
+            ? (body.voluntary_utr || body.utr ? 'AWAITING_LAB_CONFIRMATION' : 'AWAITING_PAYMENT')
+            : 'AWAITING_PAYMENT';
 
         const orderRows = await sql`
             INSERT INTO lab_test_orders (
@@ -213,6 +266,15 @@ export async function POST(req) {
                 care_episode_id,
                 status,
                 payment_status,
+                payment_flow_mode,
+                direct_payment_snapshot,
+                lab_payment_verification_status,
+                booking_status,
+                slot_confirmation_status,
+                collection_status,
+                report_status,
+                refund_status,
+                cancellation_policy_snapshot,
                 total_amount,
                 patient_notes,
                 razorpay_order_id,
@@ -228,6 +290,15 @@ export async function POST(req) {
                 ${careEpisodeId},
                 ${initialStatus},
                 ${initialPaymentStatus},
+                ${isDirectUpi ? 'direct_to_lab' : 'cod'},
+                ${directPaymentSnapshot ? sql.json(directPaymentSnapshot) : null},
+                ${initialVerification},
+                ${isDirectUpi ? 'PAYMENT_PENDING' : 'REQUEST_RECEIVED'},
+                'PENDING_LAB_CONFIRMATION',
+                'NOT_ASSIGNED',
+                'PENDING',
+                'NONE',
+                ${cancellationPolicySnapshot},
                 ${totalAmount},
                 ${patient_notes || null},
                 ${razorpayOrder ? razorpayOrder.id : null},
@@ -345,13 +416,17 @@ export async function POST(req) {
             } catch {}
         }
 
-        // ── 12. Return everything the frontend needs ──────────────
-        return success(isCod ? "Order booked successfully" : "Order initiated. Proceed to payment.", {
+        // ── 12. Return everything the frontend needs (legacy keys preserved!) ──
+        return success(isCod ? "Order booked successfully" : "Order initiated. Proceed to Direct Lab UPI payment.", {
             order_id: order.id,
             order_unid: String(order.unid || ""),
             amount: totalAmount,
             currency: "INR",
             is_cod: isCod,
+            payment_flow_mode: isDirectUpi ? "direct_to_lab" : "cod",
+            direct_payment_snapshot: directPaymentSnapshot,
+            cancellation_refund_policy: cancellationPolicySnapshot,
+            pre_payment_disclosure: labConfig.pre_payment_disclosure || LAB_PRE_PAYMENT_DISCLOSURE,
             razorpay_order_id: razorpayOrder ? razorpayOrder.id : null,
             razorpay_key: razorpayKeyId,
             lab_name: labData.lab_name,

@@ -12,6 +12,7 @@ import { motion } from "framer-motion";
 import toast from "react-hot-toast";
 import { LoadingScreen } from "@/components/public-site/ui/LoadingStates";
 import { resolveTestCollectionType } from "@/lib/labSearchHelper";
+import DirectLabUpiModal from "@/components/public-site/labs/DirectLabUpiModal";
 
 const CART_KEY = "lab_test_cart";
 
@@ -59,6 +60,11 @@ export default function CheckoutPage() {
 
     // Completed Order Details (for Step 5 Success)
     const [completedOrder, setCompletedOrder] = useState(null);
+    const [upiModalOpen, setUpiModalOpen] = useState(false);
+    const [upiModalData, setUpiModalData] = useState(null);
+    const [upiSubmitting, setUpiSubmitting] = useState(false);
+    const [labUpiInfo, setLabUpiInfo] = useState(null);
+    const [loadingLabUpi, setLoadingLabUpi] = useState(false);
 
     // Consents (Fully aligned with DPDP Act 2023, Clinical Establishments Act & ICMR Regulations)
     const [consents, setConsents] = useState({
@@ -83,6 +89,16 @@ export default function CheckoutPage() {
             return;
         }
         setCart(c);
+        if (c.lab_id) {
+            setLoadingLabUpi(true);
+            fetch(`/api/lab/direct-payment/details?lab_id=${c.lab_id}`)
+                .then((r) => r.json())
+                .then((j) => {
+                    if (j.success && j.data) setLabUpiInfo(j.data);
+                })
+                .catch(() => {})
+                .finally(() => setLoadingLabUpi(false));
+        }
         const hasLabOnly = c.tests?.some(t =>
             t.collection_type === "lab" ||
             t.requires_lab_visit === true ||
@@ -251,6 +267,7 @@ export default function CheckoutPage() {
                         ? (address?.full_address ? address : { full_address: "Walk-in Diagnostic Center Visit", city: address?.city || "In-Lab", pincode: address?.pincode || "000000" })
                         : address,
                     visit_type: visitType,
+                    payment_method: "direct_upi",
                     patient_notes: patientNotes,
                     consents,
                     device_type: "web",
@@ -262,85 +279,97 @@ export default function CheckoutPage() {
                 throw new Error(initData.message || "Failed to create order");
             }
 
-            const { order_id, order_unid, razorpay_order_id, razorpay_key, amount, lab_name } = initData.data;
+            const {
+                order_id,
+                order_unid,
+                amount,
+                lab_name,
+                direct_payment_snapshot,
+                cancellation_refund_policy,
+                pre_payment_disclosure,
+            } = initData.data;
 
-            // Step 2 — Open Razorpay Checkout
-            if (!window.Razorpay) {
-                throw new Error("Razorpay gateway failed to load. Please refresh and try again.");
-            }
-
-            const userData = JSON.parse(localStorage.getItem("userData") || "{}");
-            const options = {
-                key: razorpay_key,
-                amount: Math.round(amount * 100),
-                currency: "INR",
-                name: "MediConnect Labs",
-                description: `Lab Tests - ${lab_name}`,
-                image: `${window.location.origin}/real-logo.png`,
-                order_id: razorpay_order_id,
-                handler: async function (response) {
-                    try {
-                        // Step 3 — Verify payment
-                        const verifyRes = await fetch("/api/patient/lab/orders/verify-payment", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                                order_id,
-                                razorpay_order_id: response.razorpay_order_id,
-                                razorpay_payment_id: response.razorpay_payment_id,
-                                razorpay_signature: response.razorpay_signature,
-                            }),
-                        });
-                        const verifyData = await verifyRes.json();
-
-                        if (verifyData.success) {
-                            localStorage.removeItem(CART_KEY);
-                            setCompletedOrder({
-                                order_id,
-                                order_unid,
-                                lab_name,
-                                amount: totalAmount,
-                                payment_method: "Online Payment (Razorpay)",
-                                payment_status: "Paid",
-                                visit_type: visitType,
-                                address: visitType === "walk_in" ? `Walk-in at ${lab_name || "Diagnostic Center"}` : (address.full_address || "Home Address"),
-                                prescription_url: prescriptionUrl,
-                                tests: cart.tests,
-                            });
-                            goToStep(5);
-                            toast.success("Payment verified! Lab order confirmed.");
-                        } else {
-                            toast.error(verifyData.message || "Payment verification failed. Please contact support.");
-                        }
-                    } catch {
-                        toast.error("Payment verification failed. Your payment is safe — contact support if needed.");
-                    } finally {
-                        setProcessing(false);
-                    }
-                },
-                prefill: {
-                    name: userData?.details?.full_name || userData?.full_name || "Patient",
-                    contact: userData?.phone_number || "",
-                    email: userData?.details?.email || userData?.email || "",
-                },
-                theme: { color: "#0067A1" },
-                modal: {
-                    ondismiss: () => {
-                        setProcessing(false);
-                        toast.error("Payment cancelled");
-                    },
-                },
-            };
-
-            const rzp = new window.Razorpay(options);
-            rzp.on("payment.failed", (response) => {
-                setProcessing(false);
-                toast.error("Payment failed: " + (response.error?.description || "Unknown error"));
+            setUpiModalData({
+                order_id,
+                order_unid,
+                amount,
+                lab_id: cart.lab_id,
+                lab_name,
+                effective_upi_id: direct_payment_snapshot?.upi_id || "",
+                effective_payee_name: direct_payment_snapshot?.payee_name || lab_name,
+                effective_qr_url: direct_payment_snapshot?.qr_url || "",
+                cancellation_refund_policy,
+                pre_payment_disclosure,
             });
-            rzp.open();
+            setUpiModalOpen(true);
+            setProcessing(false);
+
+            /* ─────────────────────────────────────────────────────────────────
+             * [LEGACY RAZORPAY CHECKOUT — COMMENTED OUT, DO NOT DELETE]
+             *
+             * const { razorpay_order_id, razorpay_key } = initData.data;
+             * if (!window.Razorpay) { throw new Error("Razorpay gateway failed to load. Please refresh and try again."); }
+             * const userData = JSON.parse(localStorage.getItem("userData") || "{}");
+             * const options = {
+             *     key: razorpay_key,
+             *     amount: Math.round(amount * 100),
+             *     currency: "INR",
+             *     name: "MediConnect Labs",
+             *     description: `Lab Tests - ${lab_name}`,
+             *     image: `${window.location.origin}/real-logo.png`,
+             *     order_id: razorpay_order_id,
+             *     handler: async function (response) {
+             *         const verifyRes = await fetch("/api/patient/lab/orders/verify-payment", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ order_id, razorpay_order_id: response.razorpay_order_id, razorpay_payment_id: response.razorpay_payment_id, razorpay_signature: response.razorpay_signature }) });
+             *         const verifyData = await verifyRes.json();
+             *         if (verifyData.success) { localStorage.removeItem(CART_KEY); setCompletedOrder({ order_id, order_unid, lab_name, amount: totalAmount, payment_method: "Online Payment (Razorpay)", payment_status: "Paid", visit_type: visitType, address: visitType === "walk_in" ? `Walk-in at ${lab_name || "Diagnostic Center"}` : (address.full_address || "Home Address"), prescription_url: prescriptionUrl, tests: cart.tests }); goToStep(5); }
+             *     },
+             *     prefill: { name: userData?.details?.full_name || "Patient", contact: userData?.phone_number || "", email: userData?.details?.email || "" },
+             *     theme: { color: "#0067A1" },
+             *     modal: { ondismiss: () => { setProcessing(false); toast.error("Payment cancelled"); } },
+             * };
+             * const rzp = new window.Razorpay(options);
+             * rzp.on("payment.failed", (response) => { setProcessing(false); toast.error("Payment failed: " + (response.error?.description || "Unknown error")); });
+             * rzp.open();
+             * ───────────────────────────────────────────────────────────────── */
         } catch (error) {
             toast.error(error.message || "Checkout failed");
             setProcessing(false);
+        }
+    };
+
+    const handleSubmitDirectUpiProof = async ({ utr, payment_proof_url }) => {
+        if (!upiModalData?.order_id) return;
+        setUpiSubmitting(true);
+        try {
+            const res = await fetch("/api/patient/lab/orders/submit-proof", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ order_id: upiModalData.order_id, utr, payment_proof_url }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.message || "Failed to submit proof");
+            localStorage.removeItem(CART_KEY);
+            setUpiModalOpen(false);
+            setCompletedOrder({
+                order_id: upiModalData.order_id,
+                order_unid: upiModalData.order_unid,
+                lab_name: upiModalData.lab_name,
+                amount: totalAmount,
+                payment_method: `Direct Lab UPI (${upiModalData.effective_upi_id})`,
+                payment_status: "Awaiting Lab Verification",
+                utr,
+                payment_proof_url,
+                visit_type: visitType,
+                address: visitType === "walk_in" ? `Walk-in at ${upiModalData.lab_name || "Diagnostic Center"}` : (address.full_address || "Home Address"),
+                prescription_url: prescriptionUrl,
+                tests: cart.tests,
+            });
+            goToStep(5);
+            toast.success("Payment proof submitted! Lab will verify and confirm.");
+        } catch (err) {
+            toast.error(err.message || "Failed to submit proof");
+        } finally {
+            setUpiSubmitting(false);
         }
     };
 
@@ -1001,48 +1030,86 @@ export default function CheckoutPage() {
                                 </motion.div>
                             )}
 
-                            {/* Step 4 — Payment & Full Itemized Breakdown */}
+                            {/* Step 4 — Direct Lab UPI Payment & Breakdown */}
                             {step === 4 && (
                                 <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-                                    className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 space-y-4">
+                                    className="bg-white rounded-[8px] border border-gray-200 p-4 sm:p-6 space-y-4">
                                     <h2 className="text-base sm:text-lg font-bold text-gray-900 mb-2 flex items-center gap-2 pb-2.5 border-b border-gray-100">
-                                        <div className="w-8 h-8 bg-[#0067A1]/10 rounded-lg flex items-center justify-center text-[#0067A1]">
+                                        <div className="w-8 h-8 bg-[#0067A1]/10 rounded-[5px] flex items-center justify-center text-[#0067A1]">
                                             <FaLock className="w-4 h-4" />
                                         </div>
-                                        Confirm & Instant Online Pay
+                                        Direct Lab UPI Payment
                                     </h2>
 
-                                    {/* Online Payment Method Card */}
-                                    <div className="p-3.5 sm:p-4 rounded-xl border-2 border-[#0067A1] bg-[#0067A1]/[0.02] space-y-2.5">
-                                        <div className="flex items-center justify-between">
-                                            <div className="flex items-center gap-2.5">
-                                                <div className="w-8 h-8 rounded-lg bg-[#0067A1] text-white flex items-center justify-center shrink-0">
-                                                    <FaCreditCard className="w-3.5 h-3.5" />
-                                                </div>
-                                                <div>
-                                                    <span className="font-bold text-gray-900 text-xs sm:text-sm block">
-                                                        Razorpay Secure Online Payment
-                                                    </span>
-                                                    <span className="text-[11px] text-gray-500">
-                                                        UPI (GPay, PhonePe, Paytm), Cards & NetBanking
-                                                    </span>
-                                                </div>
+                                    {/* Direct Lab UPI Card (Old Razorpay Card commented out below) */}
+                                    <div className="p-3.5 sm:p-4 rounded-[6px] border-2 border-[#0067A1] bg-sky-50/40 space-y-3">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div>
+                                                <span className="font-bold text-gray-900 text-xs sm:text-sm block">
+                                                    Pay Directly to {labUpiInfo?.effective_payee_name || cart.lab_name}
+                                                </span>
+                                                <span className="text-[11px] text-gray-600">
+                                                    Scan dynamic QR for ₹{totalAmount.toLocaleString()} or pay via any UPI app
+                                                </span>
                                             </div>
-                                            <span className="bg-emerald-50 text-emerald-700 text-[10px] font-extrabold px-2 py-0.5 rounded border border-emerald-200">
-                                                INSTANT
+                                            <span className="bg-emerald-50 text-emerald-700 text-[10px] font-extrabold px-2 py-0.5 rounded-[4px] border border-emerald-200">
+                                                DIRECT UPI
                                             </span>
                                         </div>
 
-                                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/70 text-[11px] text-gray-600">
-                                            <span className="flex items-center gap-1 font-medium">
-                                                <FaShieldAlt className="w-3 h-3 text-[#0067A1]" /> 256-bit Encrypted
+                                        {loadingLabUpi ? (
+                                            <div className="text-xs text-slate-500">Checking laboratory UPI details...</div>
+                                        ) : labUpiInfo?.effective_upi_id ? (
+                                            <div className="bg-white border border-sky-200 rounded-[5px] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                                <div>
+                                                    <span className="text-[10px] font-bold uppercase text-slate-400 block">Lab UPI ID</span>
+                                                    <span className="font-mono font-bold text-[#0067A1]">{labUpiInfo.effective_upi_id}</span>
+                                                </div>
+                                                <span className="text-[10.5px] font-semibold text-emerald-700">✓ Verified Destination</span>
+                                            </div>
+                                        ) : (
+                                            <div className="bg-amber-50 border border-amber-200 rounded-[5px] px-3 py-2 text-xs text-amber-900 font-medium">
+                                                This laboratory has not configured a Direct UPI ID yet. Ask the lab to add UPI in Lab Profile Settings.
+                                            </div>
+                                        )}
+
+                                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-sky-200/70">
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-white border border-slate-200 text-[10px] font-semibold text-slate-700">
+                                                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" aria-hidden="true">
+                                                    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                                                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
+                                                    <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+                                                    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+                                                </svg>
+                                                GPay
                                             </span>
-                                            <span>•</span>
-                                            <span>Instant Lab Dispatch</span>
-                                            <span>•</span>
-                                            <span>Certified Sample Handling</span>
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-white border border-slate-200 text-[10px] font-semibold text-slate-700">
+                                                <span className="w-3.5 h-3.5 rounded-full bg-[#5F259F] text-white text-[9px] font-bold flex items-center justify-center leading-none">पे</span>
+                                                PhonePe
+                                            </span>
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-white border border-slate-200 text-[10px] font-extrabold">
+                                                <span className="text-[#002970]">Pay</span>
+                                                <span className="text-[#00BAF2]">tm</span>
+                                            </span>
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-white border border-slate-200 text-[10px] font-bold text-slate-700">
+                                                <svg className="w-3 h-3" viewBox="0 0 24 24" aria-hidden="true">
+                                                    <path fill="#F37920" d="M4 3l8 9-8 9V3z" />
+                                                    <path fill="#0E8A42" d="M12 3l8 9-8 9V3z" />
+                                                </svg>
+                                                BHIM
+                                            </span>
                                         </div>
+
+                                        <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-[5px] px-2.5 py-2">
+                                            You are paying the laboratory directly. MediConnect.fit does not collect or settle the laboratory&apos;s diagnostic fee.
+                                        </p>
                                     </div>
+
+                                    {/* [LEGACY RAZORPAY CARD — COMMENTED OUT, DO NOT DELETE]
+                                    <div className="p-3.5 sm:p-4 rounded-xl border-2 border-[#0067A1] bg-[#0067A1]/[0.02] space-y-2.5">
+                                        <span>Razorpay Secure Online Payment</span>
+                                    </div>
+                                    */}
 
                                     {/* Itemized Order Summary */}
                                     <div className="bg-gray-50/80 rounded-xl border border-gray-200 p-4 space-y-2 text-xs">
@@ -1094,8 +1161,8 @@ export default function CheckoutPage() {
                                         <button
                                             type="button"
                                             onClick={handlePayment}
-                                            disabled={processing}
-                                            className={`px-5 py-2.5 rounded-lg font-semibold text-white transition-all flex items-center gap-1.5 text-xs cursor-pointer ${
+                                            disabled={processing || (!loadingLabUpi && labUpiInfo && !labUpiInfo.effective_upi_id)}
+                                            className={`px-5 py-2.5 rounded-[5px] font-semibold text-white transition-all flex items-center gap-1.5 text-xs cursor-pointer disabled:opacity-50 ${
                                                 processing ? "bg-gray-400 cursor-wait" : "bg-[#0067A1] hover:bg-[#004F7C]"
                                             }`}
                                         >
@@ -1162,6 +1229,16 @@ export default function CheckoutPage() {
                     </div>
                 </>
             )}
+
+            <DirectLabUpiModal
+                open={upiModalOpen}
+                onClose={() => setUpiModalOpen(false)}
+                labInfo={upiModalData}
+                amount={upiModalData?.amount || totalAmount}
+                orderRef={upiModalData?.order_unid || upiModalData?.order_id}
+                onSubmitProof={handleSubmitDirectUpiProof}
+                submitting={upiSubmitting}
+            />
         </div>
     );
 }

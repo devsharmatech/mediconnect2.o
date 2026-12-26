@@ -51,7 +51,8 @@ export async function GET(req) {
                         'id', ld.id,
                         'lab_name', ld.lab_name,
                         'address', ld.address,
-                        'phone_number', ld.phone_number
+                        'phone_number', ld.phone_number,
+                        'logo_url', ld.logo_url
                     ) as lab_details
                 FROM lab_test_orders lto
                 LEFT JOIN lab_details ld ON ld.id = lto.lab_id
@@ -68,7 +69,8 @@ export async function GET(req) {
                         'id', ld.id,
                         'lab_name', ld.lab_name,
                         'address', ld.address,
-                        'phone_number', ld.phone_number
+                        'phone_number', ld.phone_number,
+                        'logo_url', ld.logo_url
                     ) as lab_details
                 FROM lab_test_orders lto
                 LEFT JOIN lab_details ld ON ld.id = lto.lab_id

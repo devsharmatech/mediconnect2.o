@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { loadRazorpayScript } from "@/lib/razorpay";
+import DirectLabUpiModal from "@/components/public-site/labs/DirectLabUpiModal";
 
 /* ─── Test Name Sanitizer ───────────────────────────── */
 function cleanTestName(name) {
@@ -157,6 +158,10 @@ function SharePrescriptionModal({
 
   const [labTestsCatalog, setLabTestsCatalog] = useState([]);
   const [loadingCatalog, setLoadingCatalog] = useState(false);
+  const [labUpiStatus, setLabUpiStatus] = useState(null);
+  const [directLabUpiModalOpen, setDirectLabUpiModalOpen] = useState(false);
+  const [directLabUpiData, setDirectLabUpiData] = useState(null);
+  const [submittingLabProof, setSubmittingLabProof] = useState(false);
 
   const isChemist = type === "chemist";
   const title = isChemist ? "Order Medicines" : "Order Lab Tests";
@@ -655,9 +660,25 @@ function SharePrescriptionModal({
           setLoadingCatalog(false);
         }
       };
+      const fetchLabUpi = async () => {
+        setLabUpiStatus({ loading: true, is_configured: false });
+        try {
+          const res = await fetch(`/api/lab/direct-payment/details?lab_id=${encodeURIComponent(selected.id)}`);
+          const json = await res.json().catch(() => null);
+          if (json?.success && json.data) {
+            setLabUpiStatus({ loading: false, ...json.data });
+          } else {
+            setLabUpiStatus({ loading: false, is_configured: false });
+          }
+        } catch {
+          setLabUpiStatus({ loading: false, is_configured: false });
+        }
+      };
       fetchLabTests();
+      fetchLabUpi();
     } else {
       setLabTestsCatalog([]);
+      setLabUpiStatus(null);
     }
   }, [selected, type]);
 
@@ -1116,79 +1137,167 @@ function SharePrescriptionModal({
         throw new Error(initData?.message || "Failed to initiate transaction");
       }
 
-      const { order_id, razorpay_order_id, razorpay_key, amount, lab_name } = initData.data;
+      const {
+        order_id,
+        order_unid,
+        amount,
+        lab_name,
+        direct_payment_snapshot,
+        cancellation_refund_policy,
+        pre_payment_disclosure,
+        // razorpay_order_id,
+        // razorpay_key,
+      } = initData.data;
 
-      await loadRazorpayScript();
-
-      if (typeof window === "undefined" || !window.Razorpay) {
-        throw new Error("Razorpay script failed to load. Please check your internet connection.");
+      // Direct-to-Lab UPI Payment Gateway Modal (No Razorpay for lab bookings)
+      const effectiveUpi = direct_payment_snapshot?.upi_id || labUpiStatus?.effective_upi_id || "";
+      if (!effectiveUpi) {
+        throw new Error("This laboratory has not added its Direct UPI ID yet. Please choose another lab.");
       }
 
-      const options = {
-        key: razorpay_key,
-        amount: amount * 100,
-        currency: "INR",
-        name: "MediConnect Labs",
-        description: `Lab Order - ${lab_name}`,
-        order_id: razorpay_order_id,
-        handler: async function (response) {
-          const verifyTid = toast.loading("Verifying payment transaction…");
-          try {
-            const verifyRes = await fetch("/api/patient/lab/orders/verify-payment", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                order_id,
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature,
-              })
-            });
-
-            const verifyData = await verifyRes.json().catch(() => null);
-            toast.dismiss(verifyTid);
-
-            if (verifyRes.ok && verifyData?.success) {
-              toast.success("Payment verified successfully!");
-              if (typeof onOrdersUpdated === "function") await onOrdersUpdated(prescriptionId);
-              setOrderResult({ unid: order_id.slice(0, 8).toUpperCase(), id: order_id });
-              setStep("done");
-            } else {
-              throw new Error(verifyData?.message || "Payment signature failed verification");
-            }
-          } catch (verifyErr) {
-            toast.dismiss(verifyTid);
-            toast.error(verifyErr.message || "Payment verification failed. Your payment is safe — contact support.");
-          } finally {
-            setSharing(false);
-          }
+      setDirectLabUpiData({
+        order_id,
+        order_unid: order_unid || String(order_id || "").slice(0, 8).toUpperCase(),
+        amount,
+        labInfo: {
+          lab_id: selected.id,
+          lab_name: lab_name || getName(selected),
+          effective_upi_id: effectiveUpi,
+          effective_payee_name:
+            direct_payment_snapshot?.payee_name ||
+            labUpiStatus?.effective_payee_name ||
+            lab_name ||
+            getName(selected),
+          effective_qr_url: direct_payment_snapshot?.qr_url || labUpiStatus?.effective_qr_url || "",
+          cancellation_refund_policy:
+            cancellation_refund_policy || labUpiStatus?.cancellation_refund_policy,
+          pre_payment_disclosure:
+            pre_payment_disclosure || labUpiStatus?.pre_payment_disclosure,
         },
-        image: `${window.location.origin}/real-logo.png`,
-        prefill: {
-          name: prefName,
-          contact: prefPhone,
-          email: prefEmail,
-        },
-        theme: { color: "#0067A1" },
-        modal: {
-          ondismiss: () => {
-            setSharing(false);
-            toast.error("Payment cancelled by patient");
-          }
-        }
-      };
-
-      const rzp = new window.Razorpay(options);
-      rzp.on("payment.failed", (response) => {
-        setSharing(false);
-        toast.error("Payment failed: " + (response.error?.description || "Unknown failure"));
       });
-      rzp.open();
+      setDirectLabUpiModalOpen(true);
+      setSharing(false);
+      return;
+
+      /* ─────────────────────────────────────────────────────────────────
+       * [LEGACY RAZORPAY CODE — COMMENTED OUT, DO NOT DELETE]
+       * Preserved safely for rollback / legacy compatibility.
+       *
+       * await loadRazorpayScript();
+       *
+       * if (typeof window === "undefined" || !window.Razorpay) {
+       *   throw new Error("Razorpay script failed to load. Please check your internet connection.");
+       * }
+       *
+       * const options = {
+       *   key: razorpay_key,
+       *   amount: amount * 100,
+       *   currency: "INR",
+       *   name: "MediConnect Labs",
+       *   description: `Lab Order - ${lab_name}`,
+       *   order_id: razorpay_order_id,
+       *   handler: async function (response) {
+       *     const verifyTid = toast.loading("Verifying payment transaction…");
+       *     try {
+       *       const verifyRes = await fetch("/api/patient/lab/orders/verify-payment", {
+       *         method: "POST",
+       *         headers: { "Content-Type": "application/json" },
+       *         body: JSON.stringify({
+       *           order_id,
+       *           razorpay_order_id: response.razorpay_order_id,
+       *           razorpay_payment_id: response.razorpay_payment_id,
+       *           razorpay_signature: response.razorpay_signature,
+       *         })
+       *       });
+       *
+       *       const verifyData = await verifyRes.json().catch(() => null);
+       *       toast.dismiss(verifyTid);
+       *
+       *       if (verifyRes.ok && verifyData?.success) {
+       *         toast.success("Payment verified successfully!");
+       *         if (typeof onOrdersUpdated === "function") await onOrdersUpdated(prescriptionId);
+       *         setOrderResult({ unid: order_id.slice(0, 8).toUpperCase(), id: order_id });
+       *         setStep("done");
+       *       } else {
+       *         throw new Error(verifyData?.message || "Payment signature failed verification");
+       *       }
+       *     } catch (verifyErr) {
+       *       toast.dismiss(verifyTid);
+       *       toast.error(verifyErr.message || "Payment verification failed. Your payment is safe — contact support.");
+       *     } finally {
+       *       setSharing(false);
+       *     }
+       *   },
+       *   image: `${window.location.origin}/real-logo.png`,
+       *   prefill: {
+       *     name: prefName,
+       *     contact: prefPhone,
+       *     email: prefEmail,
+       *   },
+       *   theme: { color: "#0067A1" },
+       *   modal: {
+       *     ondismiss: () => {
+       *       setSharing(false);
+       *       toast.error("Payment cancelled by patient");
+       *     }
+       *   }
+       * };
+       *
+       * const rzp = new window.Razorpay(options);
+       * rzp.on("payment.failed", (response) => {
+       *   setSharing(false);
+       *   toast.error("Payment failed: " + (response.error?.description || "Unknown failure"));
+       * });
+       * rzp.open();
+       * ───────────────────────────────────────────────────────────────── */
 
     } catch (checkoutErr) {
       toast.dismiss(payTid);
       toast.error(checkoutErr.message || "Failed to launch payment checkout");
       setSharing(false);
+    }
+  };
+
+  const handleSubmitLabUpiProof = async ({ utr, payment_proof_url }) => {
+    if (!directLabUpiData?.order_id) {
+      toast.error("Order reference missing");
+      return;
+    }
+    setSubmittingLabProof(true);
+    try {
+      const res = await fetch("/api/patient/lab/orders/submit-proof", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          order_id: directLabUpiData.order_id,
+          utr,
+          payment_proof_url: payment_proof_url || null,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.message || "Failed to submit payment proof");
+      }
+      toast.success("Payment proof submitted! Awaiting lab confirmation.");
+      setDirectLabUpiModalOpen(false);
+      if (typeof onOrdersUpdated === "function") await onOrdersUpdated(prescriptionId);
+      setOrderResult({
+        unid: directLabUpiData.order_unid || String(directLabUpiData.order_id).slice(0, 8).toUpperCase(),
+        id: directLabUpiData.order_id,
+        order_id: directLabUpiData.order_id,
+        amount: directLabUpiData.amount,
+        lab_name: directLabUpiData.labInfo?.lab_name || getName(selected),
+        utr_number: utr,
+        paid: false,
+        payment_submitted: true,
+        status: "payment_submitted",
+        type: "lab",
+      });
+      setStep("done");
+    } catch (err) {
+      toast.error(err.message || "Failed to submit payment proof");
+    } finally {
+      setSubmittingLabProof(false);
     }
   };
 
@@ -1600,9 +1709,11 @@ function SharePrescriptionModal({
               </h4>
               <p className="text-xs text-slate-600 leading-relaxed max-w-sm mx-auto">
                 {orderResult?.paid
-                  ? `Payment of ₹${orderResult.amount || ""} was securely received and audited. ${orderResult.pharmacy_name || "The pharmacy"} has been notified to pack and dispatch your medicines immediately.`
+                  ? `Payment of ₹${orderResult.amount || ""} was securely received and audited. ${orderResult.pharmacy_name || orderResult.lab_name || "The partner"} has been notified.`
                   : orderResult?.payment_submitted
-                  ? `Your order has been recorded and UTR (${orderResult.utr_number || "Submitted"}) shared with ${orderResult.pharmacy_name || "the chemist"}. They will verify and immediately begin packing.`
+                  ? isChemist
+                    ? `Your order has been recorded and UTR (${orderResult.utr_number || "Submitted"}) shared with ${orderResult.pharmacy_name || "the chemist"}. They will verify and immediately begin packing.`
+                    : `Your UTR (${orderResult.utr_number || "Submitted"}) has been shared with ${orderResult.lab_name || getName(selected)}. Your booking is Awaiting Lab Confirmation until the lab verifies receipt of payment.`
                   : isChemist
                   ? `Please complete your UPI QR payment so ${orderResult.pharmacy_name || "the pharmacy"} can verify and dispatch your medicines.`
                   : `Your lab test order has been sent to ${getName(selected)}. They will contact you for sample collection.`}
@@ -2495,7 +2606,7 @@ function SharePrescriptionModal({
                       </li>
                       <li className="flex items-center gap-1.5">
                         <span className="w-1 h-1 rounded-full bg-amber-600 shrink-0" />
-                        Pay at lab or during sample collection.
+                        Pay directly to the laboratory&apos;s verified UPI ID via QR or UPI app.
                       </li>
                     </>
                   )}
@@ -2624,32 +2735,45 @@ function SharePrescriptionModal({
                 <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
                   <ShieldCheck className="w-6 h-6 text-emerald-600" />
                 </div>
-                <h3 className="text-center text-lg font-bold text-gray-900">Confirm Booking</h3>
+                <h3 className="text-center text-lg font-bold text-gray-900">Confirm Direct UPI Payment</h3>
                 <p className="text-center text-sm text-gray-600 mt-2">
-                  You are about to securely book this lab test online via Razorpay.
+                  Pay directly to the laboratory&apos;s verified UPI ID. MediConnect does not collect or charge gateway fees on lab bookings.
                 </p>
                 
-                <div className="mt-4 p-3 bg-gray-50 border border-gray-100 rounded-xl">
-                  <div className="flex justify-between text-sm mb-1">
+                <div className="mt-4 p-3 bg-gray-50 border border-gray-200 rounded-[5px] space-y-1.5">
+                  <div className="flex justify-between text-sm">
                     <span className="text-gray-500">Total Amount:</span>
                     <span className="font-bold text-gray-900">₹{calculatedTotal}</span>
                   </div>
                   <div className="flex justify-between text-sm">
-                    <span className="text-gray-500">Provider:</span>
-                    <span className="font-semibold text-gray-900 text-right truncate max-w-[150px]">{getName(selected)}</span>
+                    <span className="text-gray-500">Laboratory:</span>
+                    <span className="font-semibold text-gray-900 text-right truncate max-w-[160px]">{getName(selected)}</span>
                   </div>
+                  {labUpiStatus?.effective_upi_id && (
+                    <div className="flex justify-between text-xs pt-1.5 border-t border-gray-200">
+                      <span className="text-gray-500">Direct UPI ID:</span>
+                      <span className="font-mono font-bold text-[#0067A1] truncate max-w-[170px]">{labUpiStatus.effective_upi_id}</span>
+                    </div>
+                  )}
                 </div>
+
+                {labUpiStatus && !labUpiStatus.loading && !labUpiStatus.is_configured && (
+                  <div className="mt-3 p-2.5 bg-amber-50 border border-amber-200 rounded-[5px] text-xs text-amber-800">
+                    This laboratory has not added a Direct UPI ID yet. Please choose another laboratory to complete booking.
+                  </div>
+                )}
                 
                 <div className="mt-5 space-y-2">
                   <button
                     type="button"
+                    disabled={sharing || (labUpiStatus && !labUpiStatus.loading && !labUpiStatus.is_configured)}
                     onClick={(e) => {
                       e.stopPropagation();
                       startSecurePaymentCheckout();
                     }}
-                    className="w-full py-2 bg-[#0067A1] hover:bg-[#004F7C] text-white rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                    className="w-full py-2.5 bg-[#0067A1] hover:bg-[#004F7C] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-[5px] text-xs font-semibold transition-colors cursor-pointer"
                   >
-                    Proceed to Pay
+                    {sharing ? "Opening UPI..." : "Pay via UPI"}
                   </button>
                   <button
                     type="button"
@@ -2657,7 +2781,7 @@ function SharePrescriptionModal({
                       e.stopPropagation();
                       setShowPaymentConsentConfirm(false);
                     }}
-                    className="w-full py-2 bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                    className="w-full py-2.5 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-[5px] text-xs font-semibold transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -2712,6 +2836,19 @@ function SharePrescriptionModal({
         )}
       </AnimatePresence>
       </motion.div>
+      <DirectLabUpiModal
+        open={directLabUpiModalOpen}
+        onClose={() => {
+          setDirectLabUpiModalOpen(false);
+          toast("Order saved as awaiting payment. You can pay anytime from Lab Orders.", { icon: "ℹ️" });
+        }}
+        labInfo={directLabUpiData?.labInfo}
+        amount={directLabUpiData?.amount || calculatedTotal}
+        orderRef={directLabUpiData?.order_unid || directLabUpiData?.order_id}
+        onSubmitProof={handleSubmitLabUpiProof}
+        submitting={submittingLabProof}
+        zIndexClass="z-[10020]"
+      />
     </div>
   );
 }

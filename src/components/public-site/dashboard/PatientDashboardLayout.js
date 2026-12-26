@@ -79,12 +79,7 @@ const PatientDashboardLayout = ({ children }) => {
       return;
     }
 
-    // Strict Role Separation: Admin accounts must use their dedicated admin dashboard
-    // (Doctors, Chemists, and Labs are allowed to access Patient View)
-    if (userRole === "admin") {
-      router.replace("/admin/dashboard");
-      return;
-    }
+    // Doctors, Chemists, Labs, and Admins are allowed to access Patient View
 
     // Keep session synchronized in localStorage and cookies (30 days max-age)
     try {
@@ -111,14 +106,9 @@ const PatientDashboardLayout = ({ children }) => {
           return;
         }
 
-        // Store role; Admin accounts are redirected to admin dashboard
+        // Store role (Admin, Doctor, Chemist, and Lab accounts can access Patient View)
         if (data.role) {
           localStorage.setItem("userRole", data.role);
-        }
-
-        if (data.role === "admin") {
-          router.replace("/admin/dashboard");
-          return;
         }
 
         setIsAuthenticated(true);

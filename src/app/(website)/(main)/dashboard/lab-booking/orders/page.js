@@ -11,6 +11,7 @@ import {
 } from "react-icons/fa";
 import toast from "react-hot-toast";
 import MedicalDocumentViewerModal from "@/components/public-site/ui/MedicalDocumentViewerModal";
+import MEDICONNECT_LOGO_BASE64 from "@/lib/logoBase64";
 
 const statusConfig = {
     pending: { label: "Pending", color: "bg-amber-50 text-amber-700 border-amber-200" },
@@ -114,86 +115,236 @@ export default function OrdersPage() {
         return `MED${String(num).padStart(5, "0")}`;
     };
 
-    // Download/Print Invoice
+    // Download / Print Modern Executive Diagnostic Invoice (with watermark & Direct UPI proof)
     const downloadInvoice = (order, detail) => {
         const labName = detail.lab_name || detail.lab_details?.lab_name || detail.order?.lab_name || detail.order?.lab_details?.lab_name || order.lab_details?.lab_name || "Diagnostic Laboratory";
-        const labPhone = detail.lab_phone || detail.lab_details?.phone_number || detail.order?.lab_phone || detail.order?.lab_details?.phone_number || "";
-        const labAddress = detail.lab_address || detail.lab_details?.address || detail.order?.lab_address || detail.order?.lab_details?.address || "";
+        const labPhone = detail.lab_phone || detail.lab_details?.phone_number || detail.order?.lab_phone || detail.order?.lab_details?.phone_number || order.lab_details?.phone_number || "";
+        const labEmail = detail.lab_email || detail.lab_details?.email || order.lab_details?.email || "";
+        const labAddress = detail.lab_address || detail.lab_details?.address || detail.order?.lab_address || detail.order?.lab_details?.address || order.lab_details?.address || "";
+        const labLogoUrl = detail.lab_logo_url || detail.lab_details?.logo_url || detail.order?.lab_logo_url || order.lab_details?.logo_url || "";
+        const labLicense = detail.lab_license || detail.order?.lab_license || "";
+        const labGst = detail.lab_gst_number || detail.order?.lab_gst_number || "";
+        const labInitials = String(labName).trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase() || "LB";
         const orderId = formatOrderUnid(detail.unid || detail.order?.unid || order.unid);
         const invoiceDate = formatDate(detail.created_at || detail.order?.created_at || order.created_at);
-        const total = detail.items?.reduce((sum, item) => sum + Number(item.price || 0), 0) || Number(detail.total_amount || order.total_amount || 0);
+        const itemsList = detail.items || [];
+        const subtotal = itemsList.reduce((sum, item) => sum + Number(item.price || 0), 0) || Number(detail.total_amount || order.total_amount || 0);
+        const total = Number(detail.total_amount || detail.order?.total_amount || order.total_amount || subtotal);
+        const collectionFee = Math.max(0, total - subtotal);
         const paymentStatus = (detail.payment_status || detail.order?.payment_status || order.payment_status || "pending").toUpperCase();
+        const isPaid = paymentStatus === "PAID";
         const visitType = (detail.visit_type || detail.order?.visit_type || order.visit_type || "walk_in").replace(/_/g, " ").toUpperCase();
+        const patientName = detail.patient_name || detail.order?.patient_name || detail.delivery_address?.name || "Patient";
+        const addrObj = detail.delivery_address || detail.order?.delivery_address || order.delivery_address;
+        const patientAddr = typeof addrObj === "object" && addrObj ? addrObj.full_address || "" : String(addrObj || "");
 
-        const itemsRows = (detail.items || []).map((item, i) => `
-          <tr>
-            <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:center;color:#64748b;font-size:13px">${i + 1}</td>
-            <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;font-weight:600;color:#0f172a;font-size:13px">${item.test_name}</td>
-            <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:center;font-size:12px">
-              <span style="padding:3px 10px;border-radius:20px;font-weight:600;font-size:11px;background:${item.status === 'completed' ? '#dcfce7;color:#15803d' : item.status === 'rejected' ? '#fee2e2;color:#b91c1c' : '#fef3c7;color:#92400e'}">${(item.status || 'pending').replace(/_/g, ' ').toUpperCase()}</span>
+        const rawSnap = detail.direct_payment_snapshot || detail.order?.direct_payment_snapshot || order.direct_payment_snapshot;
+        const snap = typeof rawSnap === "string" ? (() => { try { return JSON.parse(rawSnap); } catch { return null; } })() : rawSnap;
+        const isDirectUpi = (detail.payment_flow_mode || order.payment_flow_mode) === "direct_to_lab" || Boolean(snap);
+        const paidUpi = snap?.upi_id || "";
+        const utrRef = snap?.verified_utr || snap?.voluntary_utr || detail.razorpay_payment_id || order.razorpay_payment_id || "";
+        const verificationLabel = detail.lab_payment_verification_status || order.lab_payment_verification_status || paymentStatus;
+
+        const itemsRows = itemsList.map((item, i) => {
+            const st = String(item.status || "pending").toLowerCase();
+            const badgeBg = st === "completed" ? "#ECFDF5" : st === "rejected" ? "#FEF2F2" : "#FFFBEB";
+            const badgeColor = st === "completed" ? "#065F46" : st === "rejected" ? "#991B1B" : "#92400E";
+            const badgeBorder = st === "completed" ? "#A7F3D0" : st === "rejected" ? "#FECACA" : "#FDE68A";
+            return `
+          <tr style="background:${i % 2 === 1 ? "#F8FAFC" : "#FFFFFF"}">
+            <td style="padding:11px 12px;border-bottom:1px solid #E2E8F0;text-align:center;color:#64748B;font-size:12px;">${i + 1}</td>
+            <td style="padding:11px 12px;border-bottom:1px solid #E2E8F0;font-weight:600;color:#0F172A;font-size:13px;">${item.test_name}</td>
+            <td style="padding:11px 12px;border-bottom:1px solid #E2E8F0;text-align:center;">
+              <span style="display:inline-block;padding:3px 9px;border-radius:4px;border:1px solid ${badgeBorder};font-weight:700;font-size:10px;background:${badgeBg};color:${badgeColor};letter-spacing:0.3px;">${st.replace(/_/g, " ").toUpperCase()}</span>
             </td>
-            <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;color:#0f172a;font-size:13px">₹${Number(item.price || 0).toLocaleString()}</td>
-          </tr>
-        `).join('');
+            <td style="padding:11px 12px;border-bottom:1px solid #E2E8F0;text-align:right;font-weight:700;color:#0F172A;font-size:13px;font-variant-numeric:tabular-nums;">₹${Number(item.price || 0).toLocaleString("en-IN")}</td>
+          </tr>`;
+        }).join("");
 
         const html = `<!DOCTYPE html>
-        <html><head><title>Tax Invoice - ${labName} - Order #${orderId}</title>
+        <html><head><title>Tax Invoice - ${labName} - #${orderId}</title>
+        <meta charset="utf-8" />
         <style>
           * { margin:0; padding:0; box-sizing:border-box; }
-          body { font-family:'Segoe UI', Arial, sans-serif; color:#0f172a; background:#fff; line-height: 1.4; font-size: 13px; }
-          @media print { body { -webkit-print-color-adjust:exact; print-color-adjust:exact; } .no-print { display:none!important; } }
-          .container { max-width: 800px; margin: 0 auto; padding: 40px; background: #fff; }
-          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0067A1; padding-bottom: 20px; margin-bottom: 28px; }
-          .lab-name { font-size: 22px; font-weight: 800; color: #0067A1; text-transform: uppercase; }
-          .lab-contact { font-size: 13px; color: #475569; margin-top: 4px; }
-          .invoice-title { font-size: 24px; font-weight: 800; color: #0f172a; text-align: right; }
-          .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px; }
-          .meta-box { background: #f8fafc; border: 1px solid #e2e8f0; padding: 16px; rounded-xl; border-radius: 8px; }
-          .meta-row { display: flex; justify-content: space-between; margin-bottom: 8px; }
-          .meta-row:last-child { margin-bottom: 0; }
-          .meta-label { font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; }
-          .meta-value { font-size: 13px; font-weight: 600; color: #0f172a; }
-          table { width: 100%; border-collapse: collapse; margin-bottom: 28px; border: 1px solid #e2e8f0; border-radius: 8px; }
-          th { background: #f8fafc; padding: 10px 12px; font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase; border-bottom: 2px solid #e2e8f0; text-align: left; }
-          .totals { margin-left: auto; width: 280px; margin-bottom: 30px; }
-          .total-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f1f5f9; }
-          .total-row.final { font-size: 16px; font-weight: 800; color: #0067A1; border-top: 2px solid #0067A1; border-bottom: none; padding-top: 10px; }
-          .btn-print { background: #0067A1; color: #fff; padding: 10px 20px; border-radius: 8px; border: none; font-weight: 700; cursor: pointer; }
+          body { font-family:'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif; color:#0F172A; background:#F1F5F9; padding:24px 12px; line-height:1.45; }
+          .sheet { max-width:820px; margin:0 auto; background:#FFFFFF; border:1px solid #CBD5E1; border-radius:6px; overflow:hidden; position:relative; }
+          .top-accent { height:8px; background:#0067A1; width:100%; }
+          .inner { padding:32px 34px 24px; position:relative; z-index:2; }
+          .wm-layer { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; z-index:1; overflow:hidden; }
+          .wm-logo { width:260px; height:260px; object-fit:contain; opacity:0.045; }
+          .wm-text { position:absolute; top:52%; left:50%; transform:translate(-50%,-50%) rotate(-32deg); font-size:48px; font-weight:900; color:rgba(0,103,161,0.055); letter-spacing:5px; white-space:nowrap; text-transform:uppercase; }
+          .wm-stamp { position:absolute; top:29%; left:50%; transform:translate(-50%,-50%) rotate(-24deg); font-size:38px; font-weight:900; color:rgba(5,150,105,0.09); border:4px solid rgba(5,150,105,0.09); padding:4px 24px; border-radius:6px; letter-spacing:4px; }
+          .header { display:flex; justify-content:space-between; align-items:flex-start; gap:20px; padding-bottom:20px; border-bottom:1px solid #CBD5E1; }
+          .brand-wrap { display:flex; align-items:flex-start; gap:14px; }
+          .logo-box { width:56px; height:56px; border:1px solid #E2E8F0; border-radius:6px; padding:4px; background:#FFFFFF; flex-shrink:0; display:flex; align-items:center; justify-content:center; }
+          .logo-box img { width:100%; height:100%; object-fit:contain; }
+          .lab-name { font-size:20px; font-weight:800; color:#0067A1; letter-spacing:-0.3px; }
+          .sub { font-size:12px; color:#475569; margin-top:2px; }
+          .inv-right { text-align:right; flex-shrink:0; }
+          .inv-title { font-size:22px; font-weight:900; color:#0F172A; letter-spacing:0.5px; }
+          .inv-num { font-family:monospace; font-size:12px; color:#475569; margin-top:3px; }
+          .status-pill { display:inline-block; margin-top:8px; padding:4px 12px; border-radius:5px; font-size:11px; font-weight:800; letter-spacing:0.5px; background:${isPaid ? "#ECFDF5" : "#FFFBEB"}; color:${isPaid ? "#065F46" : "#92400E"}; border:1px solid ${isPaid ? "#A7F3D0" : "#FDE68A"}; }
+          .meta-strip { display:grid; grid-template-columns:repeat(4,1fr); background:#F8FAFC; border:1px solid #E2E8F0; border-radius:5px; margin:18px 0; }
+          .meta-cell { padding:10px 14px; border-right:1px solid #E2E8F0; }
+          .meta-cell:last-child { border-right:none; }
+          .meta-label { font-size:9.5px; font-weight:700; color:#64748B; text-transform:uppercase; letter-spacing:0.5px; }
+          .meta-value { font-size:12.5px; font-weight:700; color:#0F172A; margin-top:3px; }
+          .cards { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:20px; }
+          .card { border:1px solid #E2E8F0; border-radius:5px; overflow:hidden; background:#FFFFFF; }
+          .card-head { background:#F1F5F9; padding:7px 12px; font-size:10px; font-weight:800; color:#0067A1; text-transform:uppercase; letter-spacing:0.6px; border-bottom:1px solid #E2E8F0; }
+          .card-body { padding:12px; font-size:12px; color:#334155; }
+          .card-title { font-size:13.5px; font-weight:700; color:#0F172A; margin-bottom:4px; }
+          .mono { font-family:monospace; color:#0067A1; font-weight:700; }
+          table { width:100%; border-collapse:collapse; border:1px solid #E2E8F0; border-radius:5px; overflow:hidden; margin-bottom:20px; }
+          thead th { background:#0067A1; color:#FFFFFF; padding:10px 12px; font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; text-align:left; }
+          .bottom-grid { display:grid; grid-template-columns:1.15fr 0.85fr; gap:18px; align-items:start; margin-bottom:22px; }
+          .note-box { background:#F8FAFC; border:1px solid #E2E8F0; border-radius:5px; padding:13px 14px; font-size:11.5px; color:#475569; }
+          .note-box strong { color:#0F172A; display:block; margin-bottom:5px; font-size:11px; text-transform:uppercase; letter-spacing:0.4px; }
+          .totals { border:1px solid #CBD5E1; border-radius:5px; overflow:hidden; background:#FFFFFF; }
+          .t-row { display:flex; justify-content:space-between; padding:8px 14px; font-size:12.5px; color:#475569; border-bottom:1px solid #F1F5F9; }
+          .t-row.grand { background:#0067A1; color:#FFFFFF; font-size:14.5px; font-weight:800; border-bottom:none; padding:11px 14px; }
+          .sign-row { display:flex; justify-content:space-between; align-items:flex-end; border-top:1px solid #E2E8F0; padding-top:14px; font-size:11px; color:#64748B; }
+          .sign-box { text-align:right; }
+          .sign-line { width:160px; border-top:1px solid #94A3B8; margin-left:auto; margin-bottom:4px; }
+          .footer-bar { background:#F8FAFC; border-top:1px solid #E2E8F0; padding:10px 34px; display:flex; justify-content:space-between; font-size:10.5px; color:#64748B; position:relative; z-index:2; }
+          .actions { max-width:820px; margin:16px auto 0; display:flex; justify-content:center; gap:10px; }
+          .btn { padding:9px 22px; border-radius:5px; font-size:13px; font-weight:700; cursor:pointer; border:none; }
+          .btn-primary { background:#0067A1; color:#FFFFFF; }
+          .btn-ghost { background:#FFFFFF; color:#334155; border:1px solid #CBD5E1; }
+          @media print {
+            body { background:#FFFFFF; padding:0; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+            .sheet { border:none; border-radius:0; max-width:100%; }
+            .no-print { display:none!important; }
+          }
+          @media (max-width:640px) {
+            .inner { padding:20px 18px; }
+            .meta-strip { grid-template-columns:1fr 1fr; }
+            .cards, .bottom-grid { grid-template-columns:1fr; }
+            .header { flex-direction:column; }
+            .inv-right { text-align:left; }
+          }
         </style>
         </head><body>
-        <div class="container">
-          <div class="header">
-            <div>
-              <div class="lab-name">${labName}</div>
-              <div class="lab-contact">${labAddress || "Accredited Diagnostic Partner"}</div>
-              ${labPhone ? `<div class="lab-contact">Phone: ${labPhone}</div>` : ""}
+        <div class="sheet">
+          <div class="top-accent"></div>
+
+          <div class="wm-layer">
+            ${labLogoUrl ? `<img src="${labLogoUrl}" alt="" class="wm-logo" crossorigin="anonymous" />` : ""}
+            <div class="wm-text">${labName}</div>
+            ${isPaid ? `<div class="wm-stamp">PAID</div>` : ""}
+          </div>
+
+          <div class="inner">
+            <div class="header">
+              <div class="brand-wrap">
+                <div class="logo-box" style="${!labLogoUrl ? "background:#0067A1;color:#FFFFFF;font-weight:900;font-size:18px;letter-spacing:1px;border:none;" : ""}">
+                  ${labLogoUrl ? `<img src="${labLogoUrl}" alt="${labName}" crossorigin="anonymous" />` : labInitials}
+                </div>
+                <div>
+                  <div class="lab-name">${labName}</div>
+                  <div class="sub">${labAddress || "Diagnostic Laboratory"}</div>
+                  <div class="sub">${[labPhone ? `Phone: ${labPhone}` : "", labEmail ? `Email: ${labEmail}` : ""].filter(Boolean).join(" • ")}</div>
+                </div>
+              </div>
+              <div class="inv-right">
+                <div class="inv-title">TAX INVOICE</div>
+                <div class="inv-num">#${orderId}</div>
+                <div class="status-pill">${paymentStatus}</div>
+              </div>
             </div>
-            <div>
-              <div class="invoice-title">TAX INVOICE</div>
-              <div style="text-align:right;color:#64748b;font-size:12px;margin-top:4px;">#${orderId}</div>
+
+            <div class="meta-strip">
+              <div class="meta-cell">
+                <div class="meta-label">Invoice Date</div>
+                <div class="meta-value">${invoiceDate}</div>
+              </div>
+              <div class="meta-cell">
+                <div class="meta-label">Order Reference</div>
+                <div class="meta-value" style="font-family:monospace;">${orderId}</div>
+              </div>
+              <div class="meta-cell">
+                <div class="meta-label">Collection Mode</div>
+                <div class="meta-value">${visitType}</div>
+              </div>
+              <div class="meta-cell">
+                <div class="meta-label">Payment Method</div>
+                <div class="meta-value">${isDirectUpi ? "Direct Lab UPI" : "Online Payment"}</div>
+              </div>
+            </div>
+
+            <div class="cards">
+              <div class="card">
+                <div class="card-head">Diagnostic Provider</div>
+                <div class="card-body">
+                  <div class="card-title">${labName}</div>
+                  <div>${labAddress || "Address on file"}</div>
+                  ${labPhone ? `<div style="margin-top:3px;">Phone: ${labPhone}</div>` : ""}
+                  ${labLicense ? `<div style="margin-top:2px;">License: ${labLicense}</div>` : ""}
+                  ${labGst ? `<div style="margin-top:2px;">GSTIN: ${labGst}</div>` : ""}
+                  <div style="margin-top:4px;color:#64748B;font-size:11px;">Service Classification: SAC 9993 (Health Care — Exempt)</div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-head">Patient &amp; Payment Reference</div>
+                <div class="card-body">
+                  <div class="card-title">${patientName}</div>
+                  ${patientAddr ? `<div>${patientAddr}</div>` : ""}
+                  ${paidUpi ? `<div style="margin-top:4px;">Paid to UPI: <span class="mono">${paidUpi}</span></div>` : ""}
+                  ${utrRef ? `<div style="margin-top:2px;">UTR / Txn Ref: <span class="mono">${utrRef}</span></div>` : ""}
+                  <div style="margin-top:2px;font-size:11px;color:#64748B;">Verification: ${String(verificationLabel).replace(/_/g, " ")}</div>
+                </div>
+              </div>
+            </div>
+
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:44px;text-align:center;">#</th>
+                  <th>Test / Investigation Description</th>
+                  <th style="width:130px;text-align:center;">Status</th>
+                  <th style="width:120px;text-align:right;">Amount (INR)</th>
+                </tr>
+              </thead>
+              <tbody>${itemsRows}</tbody>
+            </table>
+
+            <div class="bottom-grid">
+              <div class="note-box">
+                <strong>Tax &amp; Payment Notice</strong>
+                <div>• Diagnostic healthcare services are <strong>exempt from GST (0%)</strong> under Notification 12/2017-CT (Rate), Heading 9993.</div>
+                <div style="margin-top:4px;">• ${isDirectUpi ? "Payment was made directly to the laboratory's verified UPI ID. MediConnect.fit does not hold or settle diagnostic fees." : "Payment processed via MediConnect platform checkout."}</div>
+                <div style="margin-top:4px;">• Refunds or reschedules are handled directly under the laboratory's accepted policy.</div>
+              </div>
+              <div class="totals">
+                <div class="t-row"><span>Tests Subtotal</span><span style="font-weight:600;color:#0F172A;">₹${subtotal.toLocaleString("en-IN")}</span></div>
+                <div class="t-row"><span>Collection Fee</span><span style="font-weight:600;color:#059669;">${collectionFee > 0 ? "₹" + collectionFee.toLocaleString("en-IN") : "Free"}</span></div>
+                <div class="t-row"><span>GST (Exempt)</span><span>₹0.00</span></div>
+                <div class="t-row grand"><span>Grand Total</span><span>₹${total.toLocaleString("en-IN")}</span></div>
+              </div>
+            </div>
+
+            <div class="sign-row">
+              <div>
+                <div>This is a computer-generated diagnostic invoice and does not require a physical signature.</div>
+                <div style="margin-top:2px;">Generated on ${new Date().toLocaleString("en-IN")}</div>
+              </div>
+              <div class="sign-box">
+                <div class="sign-line"></div>
+                <div style="font-weight:700;color:#0F172A;">For ${labName}</div>
+                <div>Authorized Diagnostic Partner</div>
+              </div>
             </div>
           </div>
-          <div class="meta-grid">
-            <div class="meta-box">
-              <div class="meta-row"><span class="meta-label">Invoice Date</span><span class="meta-value">${invoiceDate}</span></div>
-              <div class="meta-row"><span class="meta-label">Order Ref</span><span class="meta-value">${orderId}</span></div>
-            </div>
-            <div class="meta-box">
-              <div class="meta-row"><span class="meta-label">Payment Status</span><span class="meta-value" style="color:${paymentStatus === 'PAID' ? '#16a34a' : '#d97706'}">${paymentStatus}</span></div>
-              <div class="meta-row"><span class="meta-label">Collection Method</span><span class="meta-value">${visitType}</span></div>
-            </div>
+
+          <div class="footer-bar">
+            <span>Facilitated by MediConnect.fit Private Limited</span>
+            <span>support@mediconnect.fit • #${orderId}</span>
           </div>
-          <table>
-            <thead><tr><th style="width:40px;text-align:center">#</th><th>Test Description</th><th style="text-align:center">Status</th><th style="text-align:right">Price</th></tr></thead>
-            <tbody>${itemsRows}</tbody>
-          </table>
-          <div class="totals">
-            <div class="total-row"><span>Total Payable</span><span style="font-weight:700">₹${total.toLocaleString()}</span></div>
-            <div class="total-row final"><span>Grand Total</span><span>₹${total.toLocaleString()}</span></div>
-          </div>
-          <div class="no-print" style="text-align:center;margin-top:30px;">
-            <button onclick="window.print()" class="btn-print">Print Invoice</button>
-          </div>
+        </div>
+
+        <div class="actions no-print">
+          <button onclick="window.print()" class="btn btn-primary">Print / Save PDF</button>
+          <button onclick="window.close()" class="btn btn-ghost">Close</button>
         </div>
         </body></html>`;
 
@@ -307,10 +458,17 @@ export default function OrdersPage() {
                                             : "border-slate-200/90 hover:border-slate-300 shadow-xs hover:shadow-sm"
                                     }`}
                                 >
-                                    {/* Order Row Trigger */}
-                                    <button
-                                        type="button"
+                                    {/* Order Row Trigger (div role=button avoids invalid nested button hydration error) */}
+                                    <div
+                                        role="button"
+                                        tabIndex={0}
                                         onClick={() => toggleOrder(order.id)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter" || e.key === " ") {
+                                                e.preventDefault();
+                                                toggleOrder(order.id);
+                                            }
+                                        }}
                                         className="w-full text-left p-4 sm:p-5 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 transition-colors"
                                     >
                                         <div className="flex items-center gap-3 sm:gap-3.5 min-w-0 flex-1">
@@ -362,17 +520,23 @@ export default function OrdersPage() {
                                         {/* Total & Chevron */}
                                         <div className="flex items-center gap-3 shrink-0 pl-2">
                                             {order.payment_status === "pending" && (
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        router.push(`/services/lab-tests/checkout?order_id=${order.id}`);
-                                                    }}
-                                                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer transition-all"
-                                                >
-                                                    <FaCreditCard className="w-3 h-3" />
-                                                    <span>Complete Payment</span>
-                                                </button>
+                                                order.lab_payment_verification_status === "AWAITING_LAB_CONFIRMATION" ? (
+                                                    <span className="px-2.5 py-1 rounded-[5px] bg-sky-50 text-[#0067A1] border border-sky-200 text-[11px] font-semibold">
+                                                        Proof Submitted
+                                                    </span>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            router.push(`/services/lab-tests/checkout?order_id=${order.id}`);
+                                                        }}
+                                                        className="px-3 py-1.5 rounded-[5px] bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                                                    >
+                                                        <FaCreditCard className="w-3 h-3" />
+                                                        <span>Pay Now</span>
+                                                    </button>
+                                                )
                                             )}
                                             <div className="text-right">
                                                 <span className="text-[10px] text-slate-400 font-bold block uppercase tracking-wider">Total</span>
@@ -386,7 +550,7 @@ export default function OrdersPage() {
                                                 <FaChevronDown className="w-3.5 h-3.5" />
                                             </div>
                                         </div>
-                                    </button>
+                                    </div>
 
                                     {/* Expanded Order Details */}
                                     {isExpanded && (
@@ -624,15 +788,51 @@ export default function OrdersPage() {
                                                             </div>
                                                             <div className="bg-slate-50 rounded-lg p-2.5 text-center border border-slate-100">
                                                                 <p className="text-[10px] text-slate-400 font-bold uppercase">Method</p>
-                                                                <p className="font-semibold text-slate-800 mt-0.5">Online Payment</p>
+                                                                <p className="font-semibold text-slate-800 mt-0.5">
+                                                                    {(detail.payment_flow_mode || order.payment_flow_mode) === "direct_to_lab" ? "Direct Lab UPI" : "Online Payment"}
+                                                                </p>
                                                             </div>
                                                             <div className="bg-slate-50 rounded-lg p-2.5 text-center border border-slate-100">
-                                                                <p className="text-[10px] text-slate-400 font-bold uppercase">Transaction ID</p>
-                                                                <p className="font-mono text-[11px] text-slate-700 truncate mt-0.5" title={detail.razorpay_payment_id || detail.order?.razorpay_payment_id || order.razorpay_payment_id || ""}>
-                                                                    {detail.razorpay_payment_id || detail.order?.razorpay_payment_id || order.razorpay_payment_id || "—"}
+                                                                <p className="text-[10px] text-slate-400 font-bold uppercase">Transaction ID / UTR</p>
+                                                                <p className="font-mono text-[11px] text-slate-700 truncate mt-0.5">
+                                                                    {(() => {
+                                                                        const raw = detail.direct_payment_snapshot || detail.order?.direct_payment_snapshot || order.direct_payment_snapshot;
+                                                                        const s = typeof raw === "string" ? (() => { try { return JSON.parse(raw); } catch { return null; } })() : raw;
+                                                                        return s?.verified_utr || s?.voluntary_utr || detail.razorpay_payment_id || detail.order?.razorpay_payment_id || order.razorpay_payment_id || "—";
+                                                                    })()}
                                                                 </p>
                                                             </div>
                                                         </div>
+                                                        {(() => {
+                                                            const raw = detail.direct_payment_snapshot || detail.order?.direct_payment_snapshot || order.direct_payment_snapshot;
+                                                            const s = typeof raw === "string" ? (() => { try { return JSON.parse(raw); } catch { return null; } })() : raw;
+                                                            if (!s) return null;
+                                                            return (
+                                                                <div className="p-2.5 rounded-[5px] bg-sky-50/70 border border-sky-200 text-xs space-y-1.5">
+                                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                                        <span className="font-bold text-[#0067A1]">
+                                                                            Paid to UPI: <span className="font-mono">{s.upi_id || "—"}</span>
+                                                                        </span>
+                                                                        <span className="px-2 py-0.5 rounded-[4px] bg-white border border-sky-200 text-[10px] font-bold text-slate-700">
+                                                                            {detail.lab_payment_verification_status || order.lab_payment_verification_status || "AWAITING_LAB_CONFIRMATION"}
+                                                                        </span>
+                                                                    </div>
+                                                                    {s.voluntary_utr && (
+                                                                        <div className="text-[11px] text-slate-700 font-mono">UTR: {s.voluntary_utr}</div>
+                                                                    )}
+                                                                    {s.payment_proof_url && (
+                                                                        <a
+                                                                            href={s.payment_proof_url}
+                                                                            target="_blank"
+                                                                            rel="noopener noreferrer"
+                                                                            className="inline-block text-[11px] font-semibold text-[#0067A1] underline"
+                                                                        >
+                                                                            View Uploaded Payment Screenshot
+                                                                        </a>
+                                                                    )}
+                                                                </div>
+                                                            );
+                                                        })()}
                                                     </div>
 
                                                     {/* Delivery / Visit Address */}

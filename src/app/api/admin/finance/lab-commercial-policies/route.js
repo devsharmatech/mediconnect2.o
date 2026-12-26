@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import sql from '@/lib/db';
 import { resolveCallerFromRequest } from '@/lib/layer1/authGuard';
+import { getLabPlatformConfig } from '@/lib/lab/schema';
 
 const safeUuid = (val) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val) ? val : null);
 
@@ -14,16 +15,20 @@ export async function GET(req) {
     const { searchParams } = new URL(req.url);
     const labId = safeUuid(searchParams.get('lab_id'));
 
-    const policies = await sql`
-      SELECT p.*, l.lab_name
-      FROM lab_commercial_policies p
-      LEFT JOIN lab_details l ON l.id = p.lab_id
-      WHERE (${labId ? sql`p.lab_id = ${labId}` : sql`1=1`})
-      ORDER BY p.effective_from DESC, p.created_at DESC;
-    `;
+    const [policies, cfg] = await Promise.all([
+      sql`
+        SELECT p.*, l.lab_name
+        FROM lab_commercial_policies p
+        LEFT JOIN lab_details l ON l.id = p.lab_id
+        WHERE (${labId ? sql`p.lab_id = ${labId}` : sql`1=1`})
+        ORDER BY p.effective_from DESC, p.created_at DESC;
+      `,
+      getLabPlatformConfig(),
+    ]);
 
     return NextResponse.json({
       success: true,
+      commissions_frozen: !cfg.commissions_enabled,
       data: policies,
     }, { status: 200 });
 
@@ -35,6 +40,15 @@ export async function GET(req) {
 
 export async function POST(req) {
   try {
+    const cfg = await getLabPlatformConfig();
+    if (!cfg.commissions_enabled) {
+      return NextResponse.json({
+        success: false,
+        code: "COMMISSIONS_FROZEN",
+        error: "New lab commission policies are disabled. Historical policies remain read-only.",
+      }, { status: 409 });
+    }
+
     const caller = await resolveCallerFromRequest(req);
     if (caller && caller.role !== 'admin') {
       return NextResponse.json({ success: false, error: "Forbidden: Admin access required" }, { status: 403 });

@@ -9,16 +9,19 @@ export async function OPTIONS() {
 export async function POST(req) {
   try {
     const { abhaAddress, benefitName } = await req.json();
-
     if (!abhaAddress) {
       return failure("ABHA address is required.", null, 400, { headers: corsHeaders });
     }
-
     const data = await phrAbhaSearch({ abhaAddress, benefitName });
     return success("PHR search completed successfully.", data, 200, { headers: corsHeaders });
   } catch (error) {
-    const message = error?.message || "Failed to search PHR.";
-    console.error("ABHA PHR Search Error:", error);
-    return failure("Failed to search PHR.", message, 500, { headers: corsHeaders });
+    const message = error?.message || "Failed to search ABHA address.";
+    console.error("ABHA PHR Search Error:", error.code || "", message);
+    return failure(
+      message,
+      { code: error.code || null, requestId: error.requestId || null },
+      error.status && error.status >= 400 && error.status < 600 ? error.status : 500,
+      { headers: corsHeaders }
+    );
   }
 }

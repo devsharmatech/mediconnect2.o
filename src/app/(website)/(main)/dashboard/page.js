@@ -57,12 +57,6 @@ const Dashboard = () => {
   };
 
   useEffect(() => {
-    const role = localStorage.getItem("userRole");
-    if (role === "admin") {
-      router.replace("/admin/dashboard");
-      return;
-    }
-
     let parsed = null;
     const userData = localStorage.getItem("userData");
     if (userData) {
